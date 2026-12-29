@@ -4,7 +4,6 @@ import type { PageId } from "../../types/navigation";
 import {
   ActivityIcon,
   BarChart3Icon,
-  ClockIcon,
   FileSpreadsheetIcon,
   LayoutDashboardIcon,
   SettingsIcon,
@@ -23,7 +22,6 @@ const ICONS: Record<
 > = {
   overview: LayoutDashboardIcon,
   fleet: TruckIcon,
-  schedule: ClockIcon,
   analytics: BarChart3Icon,
   "updates-reports": FileSpreadsheetIcon,
   settings: SettingsIcon,

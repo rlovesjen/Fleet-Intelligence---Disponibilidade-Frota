@@ -25,6 +25,75 @@ export type ReportExportStatus = "requested" | "generated" | "failed";
 export interface Database {
   public: {
     Tables: {
+      fleet_update_batches: {
+        Row: {
+          id: string;
+          updated_at: string;
+          actor_role: string;
+          actor_email: string | null;
+          equipment_count: number;
+        };
+        Insert: {
+          id?: string;
+          updated_at?: string;
+          actor_role?: string;
+          actor_email?: string | null;
+          equipment_count: number;
+        };
+        Update: {
+          id?: string;
+          updated_at?: string;
+          actor_role?: string;
+          actor_email?: string | null;
+          equipment_count?: number;
+        };
+        Relationships: [];
+      },
+      fleet_update_batch_items: {
+        Row: {
+          id: string;
+          batch_id: string;
+          equipment_id: string | null;
+          original_code: string;
+          previous_status_id: string | null;
+          previous_status_name: string | null;
+          new_status_id: string;
+          new_status_name: string;
+          work_order_code: string | null;
+          expected_release: string | null;
+          observations: string | null;
+          changed_at: string;
+        };
+        Insert: {
+          id?: string;
+          batch_id: string;
+          equipment_id?: string | null;
+          original_code: string;
+          previous_status_id?: string | null;
+          previous_status_name?: string | null;
+          new_status_id: string;
+          new_status_name: string;
+          work_order_code?: string | null;
+          expected_release?: string | null;
+          observations?: string | null;
+          changed_at?: string;
+        };
+        Update: {
+          id?: string;
+          batch_id?: string;
+          equipment_id?: string | null;
+          original_code?: string;
+          previous_status_id?: string | null;
+          previous_status_name?: string | null;
+          new_status_id?: string;
+          new_status_name?: string;
+          work_order_code?: string | null;
+          expected_release?: string | null;
+          observations?: string | null;
+          changed_at?: string;
+        };
+        Relationships: [];
+      },
       manufacturers: {
         Row: {
           id: string;
@@ -592,6 +661,10 @@ export interface Database {
       };
     };
     Functions: {
+      fleet_admin_apply_operational_updates: {
+        Args: { p_items: Json };
+        Returns: string;
+      };
       fleet_get_public_schedule_slots: {
         Args: { p_day: string };
         Returns: { scheduled_for: string }[];

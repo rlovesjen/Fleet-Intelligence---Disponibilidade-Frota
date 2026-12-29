@@ -72,14 +72,6 @@ export interface WorkOrderWriteInput {
   observations?: string | null;
 }
 
-export interface ScheduleVersionWriteInput {
-  intervalMinutes: number;
-  dayStartTime: string;
-  dayEndTime: string;
-  timezone: string;
-  effectiveFrom: string;
-}
-
 export interface EvaluationUnavailableItem {
   [key: string]: Json | undefined;
   equipment_id: string;
@@ -118,6 +110,38 @@ export interface CustomFieldValue {
   equipment_id: string;
   field_id: string;
   value: string | null;
+}
+
+export interface OperationalUpdateItem {
+  equipment_id: string;
+  operational_status_id: string;
+  status_effective_at: string;
+  work_order_code: string | null;
+  expected_release: string | null;
+  observations: string | null;
+}
+
+export interface FleetUpdateBatch {
+  id: string;
+  updated_at: string;
+  actor_role: string;
+  actor_email: string | null;
+  equipment_count: number;
+}
+
+export interface FleetUpdateBatchItem {
+  id: string;
+  batch_id: string;
+  equipment_id: string | null;
+  original_code: string;
+  previous_status_id: string | null;
+  previous_status_name: string | null;
+  new_status_id: string;
+  new_status_name: string;
+  work_order_code: string | null;
+  expected_release: string | null;
+  observations: string | null;
+  changed_at: string;
 }
 
 function throwOnError(error: { message: string } | null): void {
@@ -185,6 +209,35 @@ export const fleetService = {
       .order("original_code");
     throwOnError(error);
     return data ?? [];
+  },
+
+  async applyOperationalUpdates(items: OperationalUpdateItem[]) {
+    const { data, error } = await supabase.rpc(
+      "fleet_admin_apply_operational_updates",
+      { p_items: items as unknown as Json },
+    );
+    throwOnError(error);
+    return data as string;
+  },
+
+  async listUpdateBatches() {
+    const { data, error } = await supabase
+      .from("fleet_update_batches")
+      .select("*")
+      .order("updated_at", { ascending: false });
+    throwOnError(error);
+    return (data ?? []) as FleetUpdateBatch[];
+  },
+
+  async listUpdateBatchItems(batchId?: string) {
+    let query = supabase
+      .from("fleet_update_batch_items")
+      .select("*")
+      .order("changed_at", { ascending: false });
+    if (batchId) query = query.eq("batch_id", batchId);
+    const { data, error } = await query;
+    throwOnError(error);
+    return (data ?? []) as FleetUpdateBatchItem[];
   },
 
   async listCustomFields() {
@@ -336,42 +389,6 @@ export const fleetService = {
     const { data, error } = await query;
     throwOnError(error);
     return data ?? [];
-  },
-
-  async listScheduleVersions() {
-    const { data, error } = await supabase
-      .from("fleet_update_schedule_versions")
-      .select("*")
-      .order("effective_from", { ascending: false });
-    throwOnError(error);
-    return data ?? [];
-  },
-
-  async getScheduleDay(day: string) {
-    const { data, error } = await supabase.rpc(
-      "fleet_get_update_schedule_day",
-      { p_day: day },
-    );
-    throwOnError(error);
-    return data ?? [];
-  },
-
-  async getPublicScheduleSlots(day: string) {
-    const { data, error } = await supabase.rpc(
-      "fleet_get_public_schedule_slots",
-      { p_day: day },
-    );
-    throwOnError(error);
-    return data ?? [];
-  },
-
-  async getScheduleStatus(now?: string) {
-    const { data, error } = await supabase.rpc(
-      "fleet_get_update_schedule_status",
-      now ? { p_now: now } : {},
-    );
-    throwOnError(error);
-    return data?.[0] ?? null;
   },
 
   async listEvaluations() {
@@ -565,21 +582,6 @@ export const fleetService = {
       p_id: id,
     });
     throwOnError(error);
-  },
-
-  async upsertScheduleVersion(input: ScheduleVersionWriteInput) {
-    const { data, error } = await supabase.rpc(
-      "fleet_admin_upsert_schedule_version",
-      {
-        p_interval_minutes: input.intervalMinutes,
-        p_day_start_time: input.dayStartTime,
-        p_day_end_time: input.dayEndTime,
-        p_timezone: input.timezone,
-        p_effective_from: input.effectiveFrom,
-      },
-    );
-    throwOnError(error);
-    return data;
   },
 
   async registerEvaluation(input: EvaluationRegisterInput) {

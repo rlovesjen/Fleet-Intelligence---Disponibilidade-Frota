@@ -7,11 +7,9 @@ import { useTheme } from "./hooks/useTheme";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { FleetPage } from "./pages/FleetPage";
 import { OverviewPage } from "./pages/OverviewPage";
-import { SchedulePage } from "./pages/SchedulePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { UpdatesReportsPage } from "./pages/UpdatesReportsPage";
 import type { PageId } from "./types/navigation";
-import { useSchedule } from "./hooks/useSchedule";
 
 export function App() {
   const [activePage, setActivePage] = useState<PageId>("overview");
@@ -19,7 +17,6 @@ export function App() {
 
   const { theme, toggleTheme } = useTheme();
   const { isAdmin, endAdminSession } = useAuth();
-  const schedule = useSchedule();
   const {
     equipments,
     summary,
@@ -68,9 +65,6 @@ export function App() {
             onChangeStatus={isAdmin ? updateEquipmentStatus : undefined}
             isAdmin={isAdmin}
             onSaveOperationalDetails={updateEquipmentOperationalDetails}
-            scheduleSlots={schedule.formattedSlots}
-            scheduleLoading={schedule.loading}
-            scheduleError={schedule.error}
           />
         )}
         {activePage === "fleet" && (
@@ -86,7 +80,6 @@ export function App() {
           />
         )}
         {activePage === "analytics" && <AnalyticsPage summary={summary} />}
-        {activePage === "schedule" && <SchedulePage isAdmin={isAdmin} />}
         {activePage === "updates-reports" && <UpdatesReportsPage />}
         {activePage === "settings" && <SettingsPage />}
       </AppShell>

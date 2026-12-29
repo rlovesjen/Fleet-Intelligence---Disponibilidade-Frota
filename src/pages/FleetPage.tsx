@@ -120,15 +120,15 @@ export function FleetPage({
       const selectedEquipments = equipments.filter((equipment) =>
         selectedIds.has(equipment.id),
       );
-      await Promise.all(
-        selectedEquipments.map((equipment) =>
-          fleetService.updateOperationalInformation({
-            equipmentId: equipment.internalId!,
-            operationalStatusId: bulkStatusId,
-            statusEffectiveAt: new Date().toISOString(),
-            observations: equipment.observations ?? null,
-          }),
-        ),
+      await fleetService.applyOperationalUpdates(
+        selectedEquipments.map((equipment) => ({
+          equipment_id: equipment.internalId!,
+          operational_status_id: bulkStatusId,
+          status_effective_at: new Date().toISOString(),
+          work_order_code: equipment.workOrder ?? null,
+          expected_release: equipment.expectedRelease ?? null,
+          observations: equipment.observations ?? null,
+        })),
       );
       setSelectedIds(new Set());
       await onRefresh();

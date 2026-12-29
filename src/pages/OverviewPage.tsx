@@ -4,7 +4,6 @@ import { StatusDistributionCard } from "../components/dashboard/StatusDistributi
 import { UnavailableListCard } from "../components/dashboard/UnavailableListCard";
 import { FleetMap } from "../components/fleet-map/FleetMap";
 import { KpiStrip } from "../components/indicators/KpiStrip";
-import { ScheduleCard } from "../components/dashboard/ScheduleCard";
 import type { Equipment, FleetSummary, OperationalStatus } from "../types/fleet";
 
 interface OverviewPageProps {
@@ -21,9 +20,6 @@ interface OverviewPageProps {
     expectedRelease: string,
     observations: string,
   ) => void | Promise<void>;
-  scheduleSlots: string[];
-  scheduleLoading: boolean;
-  scheduleError: string | null;
 }
 
 export function OverviewPage({
@@ -34,9 +30,6 @@ export function OverviewPage({
   onChangeStatus,
   isAdmin,
   onSaveOperationalDetails,
-  scheduleSlots,
-  scheduleLoading,
-  scheduleError,
 }: OverviewPageProps) {
   return (
     <div className="space-y-6">
@@ -49,12 +42,6 @@ export function OverviewPage({
         onChangeStatus={onChangeStatus}
         isAdmin={isAdmin}
         onSaveOperationalDetails={onSaveOperationalDetails}
-      />
-
-      <ScheduleCard
-        slots={scheduleSlots}
-        loading={scheduleLoading}
-        error={scheduleError}
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">

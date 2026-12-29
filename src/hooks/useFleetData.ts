@@ -140,12 +140,16 @@ export function useFleetData() {
     }
 
     try {
-      await fleetService.updateOperationalInformation({
-        equipmentId: equipment.internalId,
-        operationalStatusId,
-        statusEffectiveAt: new Date().toISOString(),
-        observations: equipment.observations ?? null,
-      });
+      await fleetService.applyOperationalUpdates([
+        {
+          equipment_id: equipment.internalId,
+          operational_status_id: operationalStatusId,
+          status_effective_at: new Date().toISOString(),
+          work_order_code: equipment.workOrder ?? null,
+          expected_release: equipment.expectedRelease ?? null,
+          observations: equipment.observations ?? null,
+        },
+      ]);
     } catch (cause) {
       const message = getErrorMessage(cause);
       setDataError(message);
@@ -188,27 +192,16 @@ export function useFleetData() {
     }
 
     try {
-      await fleetService.updateOperationalInformation({
-        equipmentId: equipment.internalId,
-        operationalStatusId,
-        statusEffectiveAt: new Date().toISOString(),
-        observations: observations || null,
-      });
-
-      if (workOrder.trim()) {
-        await fleetService.upsertWorkOrder({
-          id: equipment.internalWorkOrderId ?? null,
-          equipmentId: equipment.internalId,
-          code: workOrder.trim(),
-          status: "open",
-          openedAt: new Date().toISOString(),
-          expectedReleaseAt: null,
-          expectedReleaseNote: expectedRelease.trim() || null,
-          observations: observations || null,
-        });
-      } else if (equipment.internalWorkOrderId) {
-        await fleetService.clearWorkOrder(equipment.internalWorkOrderId);
-      }
+      await fleetService.applyOperationalUpdates([
+        {
+          equipment_id: equipment.internalId,
+          operational_status_id: operationalStatusId,
+          status_effective_at: new Date().toISOString(),
+          work_order_code: workOrder.trim() || null,
+          expected_release: expectedRelease.trim() || null,
+          observations: observations.trim() || null,
+        },
+      ]);
     } catch (cause) {
       await refresh();
       throw cause;
