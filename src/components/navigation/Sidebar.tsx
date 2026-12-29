@@ -1,4 +1,5 @@
 import { NAVIGATION_ITEMS } from "../../config/navigation";
+import type { ComponentType } from "react";
 import type { PageId } from "../../types/navigation";
 import {
   ActivityIcon,
@@ -12,9 +13,13 @@ import {
 interface SidebarProps {
   activePage: PageId;
   onSelectPage: (page: PageId) => void;
+  sourceLabel: string;
 }
 
-const ICONS: Record<PageId, (props: { className?: string }) => JSX.Element> = {
+const ICONS: Record<
+  PageId,
+  ComponentType<{ className?: string }>
+> = {
   overview: LayoutDashboardIcon,
   fleet: TruckIcon,
   analytics: BarChart3Icon,
@@ -22,7 +27,18 @@ const ICONS: Record<PageId, (props: { className?: string }) => JSX.Element> = {
   settings: SettingsIcon,
 };
 
-export function Sidebar({ activePage, onSelectPage }: SidebarProps) {
+export function Sidebar({
+  activePage,
+  onSelectPage,
+  sourceLabel,
+}: SidebarProps) {
+  const sourceDescription =
+    sourceLabel === "Supabase"
+      ? "Dados centralizados no Supabase."
+      : sourceLabel === "IndexedDB"
+        ? "Dados carregados da persistência local."
+        : "Dados fictícios/de referência carregados.";
+
   return (
     <aside className="w-64 shrink-0 bg-[var(--surface-sidebar)] text-[#F5F4F2] border-r border-white/10 flex flex-col justify-between">
       <div>
@@ -74,9 +90,9 @@ export function Sidebar({ activePage, onSelectPage }: SidebarProps) {
       </div>
 
       <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-300 space-y-1">
-        <p className="font-semibold text-white">Modo Demonstração</p>
+        <p className="font-semibold text-white">Fonte atual: {sourceLabel}</p>
         <p className="text-zinc-400 leading-relaxed">
-          Dados fictícios/de referência carregados. Importação Excel em etapa futura.
+          {sourceDescription}
         </p>
       </div>
     </aside>

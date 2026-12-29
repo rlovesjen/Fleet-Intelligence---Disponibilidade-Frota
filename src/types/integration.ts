@@ -1,6 +1,9 @@
 import type { Equipment, OperationalStatus } from "./fleet";
 
-export type InternalEquipmentField = keyof Omit<Equipment, "availability" | "isDemoData">;
+export type InternalEquipmentField = keyof Omit<
+  Equipment,
+  "availability" | "isDemoData" | "internalId"
+>;
 
 export type MappableField = InternalEquipmentField | "availabilityFromSheet";
 

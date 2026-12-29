@@ -12,6 +12,7 @@ export type EquipmentType = "forklift" | "generic";
 
 export interface Equipment {
   id: string;
+  internalId?: string;
   manufacturer: string;
   model?: string;
   type?: EquipmentType;

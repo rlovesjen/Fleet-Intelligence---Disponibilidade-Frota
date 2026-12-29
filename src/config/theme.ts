@@ -1,4 +1,4 @@
-import type { OperationalStatus, ThemeMode } from "../types/navigation";
+import type { ThemeMode } from "../types/navigation";
 import type { OperationalStatus as FleetStatus } from "../types/fleet";
 
 export const THEME_STORAGE_KEY = "fleet_intel_theme_mode";
@@ -18,7 +18,7 @@ export const BRAND_TOKENS = {
 export const STATUS_VISUAL_CONFIG: Record<
   FleetStatus,
   {
-    label: OperationalStatus;
+    label: FleetStatus;
     color: string;
     bgClass: string;
     textClass: string;

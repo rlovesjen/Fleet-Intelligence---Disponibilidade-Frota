@@ -10,8 +10,7 @@ interface AppShellProps {
   lastUpdatedLabel: string;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onImportClick: () => void;
-  importFeedback: string | null;
+  sourceLabel: string;
   children: ReactNode;
 }
 
@@ -21,23 +20,25 @@ export function AppShell({
   lastUpdatedLabel,
   theme,
   onToggleTheme,
-  onImportClick,
-  importFeedback,
+  sourceLabel,
   children,
 }: AppShellProps) {
   const currentNav = NAVIGATION_ITEMS.find((n) => n.id === activePage);
 
   return (
     <div className="min-h-screen flex bg-[var(--surface-canvas)] text-[var(--text-primary)]">
-      <Sidebar activePage={activePage} onSelectPage={onSelectPage} />
+      <Sidebar
+        activePage={activePage}
+        onSelectPage={onSelectPage}
+        sourceLabel={sourceLabel}
+      />
       <div className="flex-1 flex flex-col min-w-0">
         <TopHeader
           pageTitle={currentNav?.label ?? "Visão geral"}
           lastUpdatedLabel={lastUpdatedLabel}
           theme={theme}
           onToggleTheme={onToggleTheme}
-          onImportClick={onImportClick}
-          importFeedback={importFeedback}
+          sourceLabel={sourceLabel}
         />
         <main className="flex-1 p-6 max-w-[1600px] w-full mx-auto">{children}</main>
       </div>

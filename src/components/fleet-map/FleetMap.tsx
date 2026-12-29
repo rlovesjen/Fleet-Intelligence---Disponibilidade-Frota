@@ -8,7 +8,10 @@ interface FleetMapProps {
   equipments: Equipment[];
   selectedEquipmentId: string | null;
   onSelectEquipment: (id: string) => void;
-  onChangeStatus?: (id: string, status: OperationalStatus) => void;
+  onChangeStatus?: (
+    id: string,
+    status: OperationalStatus,
+  ) => void | Promise<void>;
 }
 
 export function FleetMap({
@@ -145,9 +148,19 @@ export function FleetMap({
                   </label>
                   <select
                     value={selected.operationalStatus}
-                    onChange={(e) =>
-                      onChangeStatus(selected.id, e.target.value as OperationalStatus)
-                    }
+                    onChange={(e) => {
+                      void Promise.resolve(
+                        onChangeStatus(
+                          selected.id,
+                          e.target.value as OperationalStatus,
+                        ),
+                      ).catch((cause) =>
+                        console.error(
+                          "Falha ao alterar o status operacional.",
+                          cause,
+                        ),
+                      );
+                    }}
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2 text-sm"
                   >
                     {OPERATIONAL_STATUS_ORDER.map((status) => (

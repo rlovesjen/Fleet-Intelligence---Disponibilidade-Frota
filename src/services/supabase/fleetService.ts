@@ -110,6 +110,30 @@ async function getEquipmentById(id: string) {
 }
 
 export const fleetService = {
+  subscribeToFleetChanges(callback: () => void): () => void {
+    const channel = supabase
+      .channel("fleet-data-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "equipment" },
+        callback,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "operational_statuses",
+        },
+        callback,
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  },
+
   async listEquipment() {
     const { data, error } = await supabase
       .from("v_fleet_equipment")

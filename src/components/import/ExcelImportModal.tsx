@@ -50,7 +50,7 @@ export function ExcelImportModal({
 
   const parsedTable = useMemo(() => {
     if (!workbookData || !selectedSheet) return null;
-    return extractSheetTable(workbookData.workbook, selectedSheet, headerRowIndex);
+    return extractSheetTable(workbookData.rawText, selectedSheet, headerRowIndex);
   }, [workbookData, selectedSheet, headerRowIndex]);
 
   const activeMappingConfig: ExcelColumnMappingConfig = useMemo(
@@ -81,7 +81,7 @@ export function ExcelImportModal({
           (name) => name.toUpperCase() === "CONTROLE OPERACIONAL"
         ) ?? parsed.sheetNames[0];
       setSelectedSheet(preferred);
-      const table = extractSheetTable(parsed.workbook, preferred, headerRowIndex);
+      const table = extractSheetTable(parsed.rawText, preferred, headerRowIndex);
       setHeaderRowIndex(table.headerRowIndex);
       setColumnMap(suggestColumnMapping(table.headers, initialColumnMapping));
     } catch {
@@ -92,7 +92,7 @@ export function ExcelImportModal({
   const handleSheetChange = (sheetName: string) => {
     setSelectedSheet(sheetName);
     if (!workbookData) return;
-    const table = extractSheetTable(workbookData.workbook, sheetName, 0);
+    const table = extractSheetTable(workbookData.rawText, sheetName, 0);
     setHeaderRowIndex(table.headerRowIndex);
     setColumnMap(suggestColumnMapping(table.headers, initialColumnMapping));
   };

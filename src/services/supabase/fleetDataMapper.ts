@@ -39,6 +39,7 @@ function mapOperationalStatus(
 export function mapFleetEquipmentRow(row: FleetEquipmentRow): Equipment {
   return {
     id: row.original_code,
+    internalId: row.id,
     manufacturer: row.manufacturer_name ?? "Não informado",
     model: row.model ?? undefined,
     operationalStatus: mapOperationalStatus(row.operational_status_name),

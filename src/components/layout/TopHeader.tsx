@@ -1,13 +1,12 @@
 import type { ThemeMode } from "../../types/navigation";
-import { CalendarIcon, ClockIcon, MoonIcon, SunIcon, UploadIcon } from "../ui/Icons";
+import { CalendarIcon, ClockIcon, MoonIcon, SunIcon } from "../ui/Icons";
 
 interface TopHeaderProps {
   pageTitle: string;
   lastUpdatedLabel: string;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onImportClick: () => void;
-  importFeedback: string | null;
+  sourceLabel: string;
 }
 
 export function TopHeader({
@@ -15,8 +14,7 @@ export function TopHeader({
   lastUpdatedLabel,
   theme,
   onToggleTheme,
-  onImportClick,
-  importFeedback,
+  sourceLabel,
 }: TopHeaderProps) {
   const todayFormatted = new Date().toLocaleDateString("pt-BR", {
     weekday: "short",
@@ -31,7 +29,7 @@ export function TopHeader({
         <div className="flex items-center gap-2.5">
           <h2 className="text-xl font-bold tracking-tight">{pageTitle}</h2>
           <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#F07824]/15 text-[#C85A10] dark:text-[#F59A58] border border-[#F07824]/30">
-            Dados demonstrativos
+            {sourceLabel}
           </span>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
@@ -47,19 +45,6 @@ export function TopHeader({
       </div>
 
       <div className="flex items-center gap-2.5">
-        {importFeedback && (
-          <span className="text-xs px-3 py-1.5 rounded-lg bg-[#252329]/10 dark:bg-white/10 text-[var(--text-primary)]">
-            {importFeedback}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={onImportClick}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold bg-[#D92735] hover:bg-[#B91E2B] text-white transition shadow-sm"
-        >
-          <UploadIcon className="w-4 h-4" />
-          Importar planilha
-        </button>
         <button
           type="button"
           onClick={onToggleTheme}

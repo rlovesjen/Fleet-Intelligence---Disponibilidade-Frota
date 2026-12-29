@@ -39,6 +39,30 @@ function clearActivityListeners(): void {
 }
 
 export const authSessionService = {
+  subscribe(callback: (mode: FleetAccessMode | null) => void): () => void {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const mode = getFleetMode(session?.user.app_metadata);
+
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
+        if (mode === "admin") {
+          this.startInactivityTimer();
+        } else if (mode === "operational") {
+          clearInactivityTimer();
+          clearActivityListeners();
+        }
+      } else if (event === "SIGNED_OUT") {
+        clearInactivityTimer();
+        clearActivityListeners();
+      }
+
+      callback(mode);
+    });
+
+    return () => subscription.unsubscribe();
+  },
+
   async restoreSession(): Promise<FleetAccessMode | null> {
     const {
       data: { session },
