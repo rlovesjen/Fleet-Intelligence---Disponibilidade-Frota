@@ -2,13 +2,10 @@
 
 ## Estado atual
 
-A integração Supabase está preparada no backend e nos serviços, mas ainda não está conectada ao `useFleetData`.
+A integração operacional principal está conectada ao `useFleetData`.
 
-O frontend continua usando:
-
-- dados demonstrativos;
-- IndexedDB;
-- importação antiga.
+O frontend usa o Supabase como única fonte operacional.
+Falhas de conexão exibem erro e não acionam fallback local ou demonstrativo.
 
 ## Cliente
 
@@ -62,28 +59,26 @@ Novos status administrativos não presentes no union atual do frontend serão re
 
 `authSessionService.ts`:
 
-- restaura sessão existente;
+- restaura sessão administrativa existente;
 - valida `app_metadata.fleet_role`;
 - atualiza sessão quando necessária;
-- inicia sessão pela Edge Function;
-- encerra sessão manualmente;
-- aplica timer de inatividade apenas ao modo administrativo.
+- inicia sessão administrativa pela Edge Function;
+- encerra sessão manualmente.
 
-A sessão operacional não possui expiração por inatividade.
+A sessão administrativa permanece ativa enquanto o Supabase Auth manter a sessão válida.
 
 ## Edge Function
 
 `supabase/functions/fleet-session/index.ts`:
 
-- valida a senha compartilhada no backend;
-- cria ou atualiza uma conta compartilhada;
+- valida a senha administrativa no backend;
+- cria ou atualiza a conta administrativa compartilhada;
 - define `fleet_role`;
 - retorna uma sessão Supabase Auth.
 
 Secrets necessários:
 
 - `FLEET_ADMIN_PASSWORD`;
-- `FLEET_OPERATIONAL_PASSWORD`;
 - secrets padrão do Supabase.
 
 `FLEET_ADMIN_PASSWORD` foi confirmado acessível pela função sem revelar seu valor.
@@ -110,12 +105,7 @@ Secrets necessários:
 
 ## Funcionalidades pendentes
 
-- integração do `useFleetData` com `fleetService`;
-- fallback controlado Supabase → IndexedDB → demonstrativos;
-- atualização operacional persistida pela interface;
-- autenticação operacional real em produção;
 - painel administrativo;
 - integração de programação e avaliações;
 - integração de exportação;
-- remoção gradual do IndexedDB;
 - teste em dois navegadores.

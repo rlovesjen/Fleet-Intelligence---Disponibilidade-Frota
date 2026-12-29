@@ -90,16 +90,11 @@ Alterações posteriores no equipamento não alteram a avaliação antiga.
 
 ## Modos
 
-### Operacional
+### Visualização
 
-- Consulta equipamentos ativos.
-- Pode atualizar status e observações operacionais.
-- Pode registrar avaliações.
-- Não executa funções administrativas.
-- Não lê configurações administrativas.
-- Sessão sem expiração por inatividade.
-- Tokens são renovados automaticamente.
-- Pode ser encerrada manualmente.
+- Consulta equipamentos ativos sem autenticação.
+- Não executa alterações nos dados.
+- Não utiliza credenciais administrativas no frontend.
 
 ### Administrativo
 
@@ -108,14 +103,14 @@ Alterações posteriores no equipamento não alteram a avaliação antiga.
 - Administra fabricantes, tipos e status.
 - Administra OS, configurações e versões da programação.
 - Consulta históricos.
-- Sessão expira após uma hora de inatividade.
+- Sessão permanece ativa enquanto permanecer válida no Supabase Auth.
 - Pode ser encerrada manualmente.
 
 ## Dados demonstrativos
 
-Os dados demonstrativos continuam no frontend para desenvolvimento e fallback.
+O fluxo normal não utiliza dados demonstrativos.
 
-Eles não devem ser misturados com dados reais.
+Falhas de conexão não são interpretadas como banco vazio.
 
 O Supabase possui uma carga inicial de desenvolvimento com 78 códigos fictícios:
 

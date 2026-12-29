@@ -1,9 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-type FleetMode = "operational" | "admin";
-
 interface SessionRequest {
-  mode?: FleetMode;
   password?: string;
 }
 
@@ -32,20 +29,6 @@ function safeEqual(left: string, right: string): boolean {
   return mismatch === 0;
 }
 
-function getModeConfiguration(mode: FleetMode) {
-  if (mode === "admin") {
-    return {
-      passwordSecret: "FLEET_ADMIN_PASSWORD",
-      email: "fleet-admin@localhost.com",
-    };
-  }
-
-  return {
-    passwordSecret: "FLEET_OPERATIONAL_PASSWORD",
-    email: "fleet-operational@localhost.com",
-  };
-}
-
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -62,25 +45,16 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "Corpo da requisição inválido." }, 400);
   }
 
-  if (
-    (payload.mode !== "operational" && payload.mode !== "admin") ||
-    typeof payload.password !== "string"
-  ) {
-    return jsonResponse({ error: "Modo ou senha inválidos." }, 400);
+  if (typeof payload.password !== "string") {
+    return jsonResponse({ error: "Senha inválida." }, 400);
   }
 
-  const configuration = getModeConfiguration(payload.mode);
-  const expectedPassword = Deno.env.get(configuration.passwordSecret);
+  const expectedPassword = Deno.env.get("FLEET_ADMIN_PASSWORD");
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
 
-  if (
-    !expectedPassword ||
-    !supabaseUrl ||
-    !serviceRoleKey ||
-    !anonKey
-  ) {
+  if (!expectedPassword || !supabaseUrl || !serviceRoleKey || !anonKey) {
     return jsonResponse(
       { error: "Configuração de autenticação incompleta." },
       500,
@@ -91,6 +65,7 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "Senha inválida." }, 401);
   }
 
+  const adminEmail = "fleet-admin@localhost.com";
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
   });
@@ -99,35 +74,35 @@ Deno.serve(async (request) => {
     await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
 
   if (listError) {
-    return jsonResponse({ error: "Falha ao consultar conta compartilhada." }, 500);
+    return jsonResponse({ error: "Falha ao consultar conta administrativa." }, 500);
   }
 
   const existingUser = userList.users.find(
-    (user) => user.email === configuration.email,
+    (user) => user.email === adminEmail,
   );
 
   if (existingUser) {
     const { error: updateError } =
       await adminClient.auth.admin.updateUserById(existingUser.id, {
         password: expectedPassword,
-        app_metadata: { fleet_role: payload.mode },
+        app_metadata: { fleet_role: "admin" },
         email_confirm: true,
       });
 
     if (updateError) {
-      return jsonResponse({ error: "Falha ao configurar conta compartilhada." }, 500);
+      return jsonResponse({ error: "Falha ao atualizar conta administrativa." }, 500);
     }
   } else {
     const { error: createError } =
       await adminClient.auth.admin.createUser({
-        email: configuration.email,
+        email: adminEmail,
         password: expectedPassword,
         email_confirm: true,
-        app_metadata: { fleet_role: payload.mode },
+        app_metadata: { fleet_role: "admin" },
       });
 
     if (createError) {
-      return jsonResponse({ error: "Falha ao criar conta compartilhada." }, 500);
+      return jsonResponse({ error: "Falha ao criar conta administrativa." }, 500);
     }
   }
 
@@ -135,12 +110,12 @@ Deno.serve(async (request) => {
     auth: { persistSession: false },
   });
   const { data, error } = await authClient.auth.signInWithPassword({
-    email: configuration.email,
+    email: adminEmail,
     password: expectedPassword,
   });
 
   if (error || !data.session) {
-    return jsonResponse({ error: "Falha ao iniciar sessão." }, 401);
+    return jsonResponse({ error: "Falha ao iniciar sessão administrativa." }, 401);
   }
 
   return jsonResponse({
@@ -148,6 +123,5 @@ Deno.serve(async (request) => {
     refresh_token: data.session.refresh_token,
     expires_in: data.session.expires_in,
     token_type: data.session.token_type,
-    user: data.user,
   });
 });

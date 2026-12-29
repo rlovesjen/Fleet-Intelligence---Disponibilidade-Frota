@@ -33,6 +33,12 @@ export const MAPPABLE_FIELDS_META: Array<{
     hints: ["modelo", "fabricante", "marca"],
   },
   {
+    field: "equipmentType",
+    label: "Tipo de empilhadeira",
+    required: false,
+    hints: ["tipo", "tipo de equipamento", "tipo de empilhadeira"],
+  },
+  {
     field: "model",
     label: "Modelo técnico (opcional)",
     required: false,
@@ -83,6 +89,7 @@ export const DEFAULT_EXCEL_COLUMN_MAPPING: ExcelColumnMappingConfig = {
   columnMap: {
     id: null,
     manufacturer: null,
+    equipmentType: null,
     model: null,
     type: null,
     operationalStatus: null,

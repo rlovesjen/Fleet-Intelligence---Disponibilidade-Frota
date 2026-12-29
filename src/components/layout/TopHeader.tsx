@@ -7,6 +7,9 @@ interface TopHeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   sourceLabel: string;
+  isAdmin: boolean;
+  onRequestAdminAccess: () => void;
+  onExitAdmin: () => void;
 }
 
 export function TopHeader({
@@ -15,6 +18,9 @@ export function TopHeader({
   theme,
   onToggleTheme,
   sourceLabel,
+  isAdmin,
+  onRequestAdminAccess,
+  onExitAdmin,
 }: TopHeaderProps) {
   const todayFormatted = new Date().toLocaleDateString("pt-BR", {
     weekday: "short",
@@ -45,6 +51,23 @@ export function TopHeader({
       </div>
 
       <div className="flex items-center gap-2.5">
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={onExitAdmin}
+            className="px-3.5 py-2 rounded-xl text-sm font-semibold border border-[#D92735]/40 text-[#D92735]"
+          >
+            Sair do modo administrador
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onRequestAdminAccess}
+            className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-[#D92735] text-white"
+          >
+            Acesso administrador
+          </button>
+        )}
         <button
           type="button"
           onClick={onToggleTheme}

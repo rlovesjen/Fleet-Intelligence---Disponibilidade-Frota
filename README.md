@@ -1,13 +1,12 @@
 # Fleet Intelligence
 
-Fleet Intelligence é uma aplicação React para gestão operacional de disponibilidade de frota. O projeto possui uma interface existente baseada em dados demonstrativos e uma fundação Supabase preparada para integração gradual.
+Fleet Intelligence é uma aplicação React para gestão operacional de disponibilidade de frota. O frontend consulta o Supabase como fonte oficial dos dados operacionais.
 
 ## Estado atual
 
 - Interface React/Vite funcionando localmente.
-- Dados demonstrativos e IndexedDB continuam ativos no frontend.
+- Dados operacionais são carregados exclusivamente do Supabase.
 - Serviços Supabase, tipos, migrations e Edge Function estão preparados.
-- O frontend ainda não utiliza `fleetService` no `useFleetData`.
 - A importação de planilhas permanece no projeto, mas não é parte da direção futura.
 - Exportação Excel ainda é apenas um contrato futuro.
 
@@ -21,7 +20,6 @@ Fleet Intelligence é uma aplicação React para gestão operacional de disponib
 - Supabase Postgres
 - Supabase Auth
 - Supabase Edge Functions
-- IndexedDB no frontend atual
 
 ## Executar localmente
 
@@ -71,10 +69,10 @@ O frontend não deve receber:
 ## Estrutura principal
 
 - `src/App.tsx`: composição das páginas.
-- `src/hooks/useFleetData.ts`: estado atual da frota, demonstrativos e IndexedDB.
+- `src/hooks/useFleetData.ts`: estado da frota consultado no Supabase.
 - `src/pages`: páginas existentes.
 - `src/components`: interface e Fleet Map.
-- `src/services`: analytics, Excel, armazenamento e Supabase.
+- `src/services`: analytics, Excel e Supabase.
 - `src/types`: tipos do frontend e do banco.
 - `supabase/migrations`: migrations versionadas.
 - `supabase/seeds`: carga inicial de desenvolvimento.

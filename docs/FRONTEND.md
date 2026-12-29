@@ -3,9 +3,9 @@
 ## Entrada e composição
 
 - `src/main.tsx`: monta React.
-- `src/App.tsx`: estado de página, modal de importação e composição.
+- `src/App.tsx`: estado de página, composição e feedback de acesso ao Supabase.
 - `src/components/layout/AppShell.tsx`: shell principal.
-- `src/components/layout/TopHeader.tsx`: cabeçalho, tema e botão de importação.
+- `src/components/layout/TopHeader.tsx`: cabeçalho, tema e acesso administrativo.
 - `src/components/navigation/Sidebar.tsx`: navegação.
 
 ## Páginas
@@ -20,31 +20,18 @@
 
 `src/hooks/useFleetData.ts`:
 
-- inicia com dados demonstrativos;
-- tenta carregar snapshot do IndexedDB;
-- carrega mapeamentos e histórico de importação;
+- consulta equipamentos e status no Supabase;
 - calcula `summary`;
-- altera status somente no estado React;
-- confirma importações no IndexedDB.
+- mantém estado vazio em caso de falha;
+- exibe a falha ao usuário;
+- persiste alterações de status por RPC;
+- recebe atualizações via Realtime.
 
-O hook ainda não consulta o Supabase.
+## Dados demonstrativos e persistência local
 
-## Dados demonstrativos
+Não há dados demonstrativos ou IndexedDB no fluxo normal da frota.
 
-`src/data/demoFleetData.ts` contém dados fictícios do frontend.
-
-Eles continuam sendo usados como fallback e não devem ser misturados com dados reais.
-
-## Persistência local
-
-`src/services/storage/indexedDbRepository.ts` mantém:
-
-- último dataset;
-- mapeamento de colunas;
-- mapeamento de status;
-- histórico de importações.
-
-Essa persistência continua ativa no frontend atual.
+Falhas de conexão não carregam dados locais antigos ou fictícios.
 
 ## Importação antiga
 

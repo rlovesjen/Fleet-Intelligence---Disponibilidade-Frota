@@ -19,6 +19,18 @@ export interface EquipmentWriteInput {
   isActive: boolean;
 }
 
+export interface FreeTextEquipmentWriteInput {
+  id?: string | null;
+  originalCode: string;
+  manufacturerText?: string | null;
+  model?: string | null;
+  equipmentTypeText?: string | null;
+  operationalStatusId: string;
+  statusEffectiveAt?: string | null;
+  observations?: string | null;
+  isActive: boolean;
+}
+
 export interface OperationalUpdateInput {
   equipmentId: string;
   operationalStatusId: string;
@@ -95,6 +107,19 @@ export interface ReportExportInput {
   generatedByRole: string;
 }
 
+export interface CustomField {
+  id: string;
+  name: string;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export interface CustomFieldValue {
+  equipment_id: string;
+  field_id: string;
+  value: string | null;
+}
+
 function throwOnError(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
@@ -127,6 +152,25 @@ export const fleetService = {
         },
         callback,
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "maintenance_work_orders" },
+        callback,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "equipment_custom_fields" },
+        callback,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "equipment_custom_field_values",
+        },
+        callback,
+      )
       .subscribe();
 
     return () => {
@@ -141,6 +185,65 @@ export const fleetService = {
       .order("original_code");
     throwOnError(error);
     return data ?? [];
+  },
+
+  async listCustomFields() {
+    const { data, error } = await supabase
+      .from("equipment_custom_fields")
+      .select("*")
+      .order("sort_order");
+    throwOnError(error);
+    return (data ?? []) as CustomField[];
+  },
+
+  async listCustomFieldValues() {
+    const { data, error } = await supabase
+      .from("equipment_custom_field_values")
+      .select("*");
+    throwOnError(error);
+    return (data ?? []) as CustomFieldValue[];
+  },
+
+  async upsertCustomField(input: {
+    id?: string | null;
+    name: string;
+    isActive: boolean;
+    sortOrder: number;
+  }) {
+    const { data, error } = await supabase.rpc(
+      "fleet_admin_upsert_custom_field",
+      {
+        p_id: input.id ?? null,
+        p_name: input.name,
+        p_is_active: input.isActive,
+        p_sort_order: input.sortOrder,
+      },
+    );
+    throwOnError(error);
+    return data;
+  },
+
+  async upsertCustomFieldValue(
+    equipmentId: string,
+    fieldId: string,
+    value: string,
+  ) {
+    const { error } = await supabase.rpc(
+      "fleet_admin_upsert_custom_field_value",
+      {
+        p_equipment_id: equipmentId,
+        p_field_id: fieldId,
+        p_value: value,
+      },
+    );
+    throwOnError(error);
+  },
+
+  async deleteCustomField(id: string) {
+    const { error } = await supabase.rpc("fleet_admin_delete_custom_field", {
+      p_id: id,
+    });
+    throwOnError(error);
   },
 
   async getEquipmentById(id: string) {
@@ -253,6 +356,15 @@ export const fleetService = {
     return data ?? [];
   },
 
+  async getPublicScheduleSlots(day: string) {
+    const { data, error } = await supabase.rpc(
+      "fleet_get_public_schedule_slots",
+      { p_day: day },
+    );
+    throwOnError(error);
+    return data ?? [];
+  },
+
   async getScheduleStatus(now?: string) {
     const { data, error } = await supabase.rpc(
       "fleet_get_update_schedule_status",
@@ -302,6 +414,25 @@ export const fleetService = {
       p_observations: input.observations ?? null,
       p_is_active: input.isActive,
     });
+    throwOnError(error);
+    return data;
+  },
+
+  async upsertEquipmentWithFreeText(input: FreeTextEquipmentWriteInput) {
+    const { data, error } = await supabase.rpc(
+      "fleet_admin_upsert_equipment_free_fields",
+      {
+        p_id: input.id ?? null,
+        p_original_code: input.originalCode,
+        p_manufacturer_text: input.manufacturerText ?? null,
+        p_model: input.model ?? null,
+        p_equipment_type_text: input.equipmentTypeText ?? null,
+        p_operational_status_id: input.operationalStatusId,
+        p_status_effective_at: input.statusEffectiveAt ?? null,
+        p_observations: input.observations ?? null,
+        p_is_active: input.isActive,
+      },
+    );
     throwOnError(error);
     return data;
   },
@@ -427,6 +558,13 @@ export const fleetService = {
     );
     throwOnError(error);
     return data;
+  },
+
+  async clearWorkOrder(id: string) {
+    const { error } = await supabase.rpc("fleet_admin_clear_work_order", {
+      p_id: id,
+    });
+    throwOnError(error);
   },
 
   async upsertScheduleVersion(input: ScheduleVersionWriteInput) {

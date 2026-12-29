@@ -12,6 +12,11 @@ export const NAVIGATION_ITEMS: NavItemConfig[] = [
     description: "Cadastro e inspeção individual de equipamentos",
   },
   {
+    id: "schedule",
+    label: "Cronograma",
+    description: "Configuração dos horários de avaliações",
+  },
+  {
     id: "analytics",
     label: "Análises",
     description: "Comparativos por fabricante e tendências",

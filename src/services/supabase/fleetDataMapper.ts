@@ -41,6 +41,7 @@ export function mapFleetEquipmentRow(row: FleetEquipmentRow): Equipment {
     id: row.original_code,
     internalId: row.id,
     manufacturer: row.manufacturer_name ?? "Não informado",
+    equipmentType: row.equipment_type_name ?? undefined,
     model: row.model ?? undefined,
     operationalStatus: mapOperationalStatus(row.operational_status_name),
     availability: mapAvailability(row.availability),

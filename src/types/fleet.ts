@@ -13,7 +13,9 @@ export type EquipmentType = "forklift" | "generic";
 export interface Equipment {
   id: string;
   internalId?: string;
+  internalWorkOrderId?: string;
   manufacturer: string;
+  equipmentType?: string;
   model?: string;
   type?: EquipmentType;
   operationalStatus: OperationalStatus;
@@ -23,6 +25,7 @@ export interface Equipment {
   expectedRelease?: string;
   observations?: string;
   isDemoData?: boolean;
+  customFields?: Record<string, string>;
 }
 
 export interface StatusDistributionItem {

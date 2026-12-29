@@ -1,6 +1,7 @@
 export type PageId =
   | "overview"
   | "fleet"
+  | "schedule"
   | "analytics"
   | "updates-reports"
   | "settings";

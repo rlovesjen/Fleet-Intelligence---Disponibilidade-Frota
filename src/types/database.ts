@@ -120,6 +120,8 @@ export interface Database {
           status_effective_at: string | null;
           observations: string | null;
           is_active: boolean;
+          manufacturer_text: string | null;
+          equipment_type_text: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -133,6 +135,8 @@ export interface Database {
           status_effective_at?: string | null;
           observations?: string | null;
           is_active?: boolean;
+          manufacturer_text?: string | null;
+          equipment_type_text?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -146,6 +150,59 @@ export interface Database {
           status_effective_at?: string | null;
           observations?: string | null;
           is_active?: boolean;
+          manufacturer_text?: string | null;
+          equipment_type_text?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      },
+      equipment_custom_fields: {
+        Row: {
+          id: string;
+          name: string;
+          is_active: boolean;
+          sort_order: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          is_active?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          is_active?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      },
+      equipment_custom_field_values: {
+        Row: {
+          equipment_id: string;
+          field_id: string;
+          value: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          equipment_id: string;
+          field_id: string;
+          value?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          equipment_id?: string;
+          field_id?: string;
+          value?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -535,6 +592,49 @@ export interface Database {
       };
     };
     Functions: {
+      fleet_get_public_schedule_slots: {
+        Args: { p_day: string };
+        Returns: { scheduled_for: string }[];
+      };
+      fleet_admin_upsert_equipment_free_fields: {
+        Args: {
+          p_id: string | null;
+          p_original_code: string;
+          p_manufacturer_text: string | null;
+          p_model: string | null;
+          p_equipment_type_text: string | null;
+          p_operational_status_id: string;
+          p_status_effective_at: string | null;
+          p_observations: string | null;
+          p_is_active: boolean;
+        };
+        Returns: string;
+      };
+      fleet_admin_upsert_custom_field: {
+        Args: {
+          p_id: string | null;
+          p_name: string;
+          p_is_active: boolean;
+          p_sort_order: number;
+        };
+        Returns: string;
+      };
+      fleet_admin_upsert_custom_field_value: {
+        Args: {
+          p_equipment_id: string;
+          p_field_id: string;
+          p_value: string | null;
+        };
+        Returns: undefined;
+      };
+      fleet_admin_delete_custom_field: {
+        Args: { p_id: string };
+        Returns: undefined;
+      };
+      fleet_admin_clear_work_order: {
+        Args: { p_id: string };
+        Returns: undefined;
+      };
       fleet_role: {
         Args: Record<never, never>;
         Returns: string;

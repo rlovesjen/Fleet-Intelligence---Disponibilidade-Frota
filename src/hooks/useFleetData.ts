@@ -1,18 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { DEFAULT_EXCEL_COLUMN_MAPPING, DEFAULT_STATUS_MAPPING } from "../config/excelMapping";
-import { DEMO_FLEET_DATA, DEMO_LAST_UPDATE_LABEL } from "../data/demoFleetData";
 import { buildFleetSummary, normalizeEquipments } from "../services/analytics/fleetAnalytics";
-import { indexedDbRepository } from "../services/storage/indexedDbRepository";
 import { mapFleetEquipmentRow } from "../services/supabase/fleetDataMapper";
-import { fleetService } from "../services/supabase/fleetService";
+import {
+  fleetService,
+  type CustomField,
+  type CustomFieldValue,
+} from "../services/supabase/fleetService";
 import type { Equipment, OperationalStatus } from "../types/fleet";
-import type {
-  ExcelColumnMappingConfig,
-  ImportHistoryEntry,
-  StatusMappingConfig,
-} from "../types/integration";
-
-type FleetDataSource = "supabase" | "indexeddb" | "demo";
 
 function getErrorMessage(cause: unknown): string {
   return cause instanceof Error
@@ -21,42 +15,65 @@ function getErrorMessage(cause: unknown): string {
 }
 
 export function useFleetData() {
-  const [equipments, setEquipments] = useState<Equipment[]>(() =>
-    normalizeEquipments(DEMO_FLEET_DATA)
-  );
+  const [equipments, setEquipments] = useState<Equipment[]>([]);
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
-  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>(DEMO_LAST_UPDATE_LABEL);
-  const [isDemoDataset, setIsDemoDataset] = useState<boolean>(true);
-  const [dataSource, setDataSource] = useState<FleetDataSource>("demo");
+  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("Carregando...");
   const [dataError, setDataError] = useState<string | null>(null);
   const [operationalStatusIds, setOperationalStatusIds] = useState<
     Map<OperationalStatus, string>
   >(new Map());
-  const [columnMapping, setColumnMapping] = useState<ExcelColumnMappingConfig>(
-    DEFAULT_EXCEL_COLUMN_MAPPING
-  );
-  const [statusMapping, setStatusMapping] = useState<StatusMappingConfig>(DEFAULT_STATUS_MAPPING);
-  const [importHistory, setImportHistory] = useState<ImportHistoryEntry[]>([]);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  const [customFieldValues, setCustomFieldValues] = useState<
+    CustomFieldValue[]
+  >([]);
 
   useEffect(() => {
     let active = true;
     let unsubscribeRealtime: (() => void) | undefined;
 
     const refreshSupabaseData = async () => {
-      const [rows, statuses] = await Promise.all([
+      const [rows, statuses, workOrders, fields, fieldValues] = await Promise.all([
         fleetService.listEquipment(),
         fleetService.listOperationalStatuses(),
+        fleetService.listWorkOrders(),
+        fleetService.listCustomFields(),
+        fleetService.listCustomFieldValues(),
       ]);
 
       if (!active) return;
 
-      const mapped = rows.map(mapFleetEquipmentRow);
       const latestUpdatedAt = rows.reduce<string | null>((latest, row) => {
         if (!latest || row.updated_at > latest) return row.updated_at;
         return latest;
       }, null);
 
+      const mapped = rows.map(mapFleetEquipmentRow).map((item) => {
+        const workOrder = workOrders.find(
+          (entry) =>
+            entry.equipment_id === item.internalId &&
+            entry.status === "open",
+        );
+        const values: Record<string, string> = {};
+        fieldValues
+          .filter((entry) => entry.equipment_id === item.internalId)
+          .forEach((entry) => {
+            if (entry.value) values[entry.field_id] = entry.value;
+          });
+        return {
+          ...item,
+          workOrder: workOrder?.code,
+          expectedRelease: workOrder?.expected_release_at
+            ? new Date(workOrder.expected_release_at).toLocaleString("pt-BR")
+            : workOrder?.expected_release_note ?? undefined,
+          internalWorkOrderId: workOrder?.id,
+          customFields: values,
+        };
+      });
+
       setEquipments(normalizeEquipments(mapped));
+      setCustomFields(fields);
+      setCustomFieldValues(fieldValues);
       setOperationalStatusIds(
         new Map(
           statuses.map((status) => [
@@ -70,73 +87,38 @@ export function useFleetData() {
           ? new Date(latestUpdatedAt).toLocaleString("pt-BR")
           : new Date().toLocaleString("pt-BR"),
       );
-      setIsDemoDataset(false);
-      setDataSource("supabase");
       setDataError(null);
     };
 
-    (async () => {
-      try {
-        await refreshSupabaseData();
+    void refreshSupabaseData()
+      .then(() => {
         if (!active) return;
         unsubscribeRealtime = fleetService.subscribeToFleetChanges(() => {
           void refreshSupabaseData().catch((cause) => {
+            if (!active) return;
+            const message = getErrorMessage(cause);
+            setDataError(message);
             console.error(
               "Falha ao atualizar dados da frota via Realtime.",
               cause,
             );
           });
         });
-      } catch (cause) {
+      })
+      .catch((cause) => {
         if (!active) return;
-
         const message = getErrorMessage(cause);
+        setEquipments([]);
+        setLastUpdatedLabel("Indisponível");
         setDataError(message);
         console.error("Falha ao carregar dados da frota no Supabase.", cause);
+      });
 
-        try {
-          const [snapshot, savedColMap, savedStatusMap, history] =
-            await Promise.all([
-              indexedDbRepository.getLatestDataset(),
-              indexedDbRepository.getColumnMapping(),
-              indexedDbRepository.getStatusMapping(),
-              indexedDbRepository.listImportHistory(),
-            ]);
-
-          if (!active) return;
-
-          if (snapshot) {
-            setEquipments(normalizeEquipments(snapshot.equipments));
-            setLastUpdatedLabel(snapshot.updatedAt);
-            setIsDemoDataset(snapshot.isDemo);
-            setDataSource("indexeddb");
-          } else {
-            setEquipments(normalizeEquipments(DEMO_FLEET_DATA));
-            setLastUpdatedLabel(DEMO_LAST_UPDATE_LABEL);
-            setIsDemoDataset(true);
-            setDataSource("demo");
-          }
-          if (savedColMap) setColumnMapping(savedColMap);
-          if (savedStatusMap) setStatusMapping(savedStatusMap);
-          setImportHistory(history);
-        } catch (localCause) {
-          if (!active) return;
-          console.error(
-            "Falha ao carregar o fallback local da frota.",
-            localCause,
-          );
-          setEquipments(normalizeEquipments(DEMO_FLEET_DATA));
-          setLastUpdatedLabel(DEMO_LAST_UPDATE_LABEL);
-          setIsDemoDataset(true);
-          setDataSource("demo");
-        }
-      }
-    })();
     return () => {
       active = false;
       unsubscribeRealtime?.();
     };
-  }, []);
+  }, [reloadNonce]);
 
   const summary = useMemo(() => buildFleetSummary(equipments), [equipments]);
 
@@ -146,31 +128,29 @@ export function useFleetData() {
   ) => {
     const equipment = equipments.find((item) => item.id === id);
     if (!equipment) throw new Error("Equipamento não encontrado.");
+    if (!equipment.internalId) {
+      throw new Error("Identificador interno do equipamento não disponível.");
+    }
 
-    if (dataSource === "supabase") {
-      if (!equipment.internalId) {
-        throw new Error("Identificador interno do equipamento não disponível.");
-      }
-      const operationalStatusId = operationalStatusIds.get(operationalStatus);
-      if (!operationalStatusId) {
-        throw new Error(
-          `Status operacional '${operationalStatus}' não encontrado.`,
-        );
-      }
+    const operationalStatusId = operationalStatusIds.get(operationalStatus);
+    if (!operationalStatusId) {
+      throw new Error(
+        `Status operacional '${operationalStatus}' não encontrado.`,
+      );
+    }
 
-      try {
-        await fleetService.updateOperationalInformation({
-          equipmentId: equipment.internalId,
-          operationalStatusId,
-          statusEffectiveAt: new Date().toISOString(),
-          observations: equipment.observations ?? null,
-        });
-      } catch (cause) {
-        const message = getErrorMessage(cause);
-        setDataError(message);
-        console.error("Falha ao atualizar o status operacional.", cause);
-        throw cause;
-      }
+    try {
+      await fleetService.updateOperationalInformation({
+        equipmentId: equipment.internalId,
+        operationalStatusId,
+        statusEffectiveAt: new Date().toISOString(),
+        observations: equipment.observations ?? null,
+      });
+    } catch (cause) {
+      const message = getErrorMessage(cause);
+      setDataError(message);
+      console.error("Falha ao atualizar o status operacional.", cause);
+      throw cause;
     }
 
     const statusDate = new Date().toLocaleString("pt-BR");
@@ -180,74 +160,65 @@ export function useFleetData() {
           item.id === id
             ? { ...item, operationalStatus, statusDate }
             : item
-        )
-      )
+        ),
+      ),
     );
     setLastUpdatedLabel(statusDate);
     setDataError(null);
   };
 
-  const commitImportedDataset = async (params: {
-    equipments: Equipment[];
-    fileName: string;
-    sheetName: string;
-    columnMapping: ExcelColumnMappingConfig;
-    statusMapping: StatusMappingConfig;
-    errorCount: number;
-    warningCount: number;
-  }) => {
-    const nowIso = new Date().toISOString();
-    const nowLabel = new Date().toLocaleString("pt-BR");
-
-    const entry: ImportHistoryEntry = {
-      id: `imp-${Date.now()}`,
-      importedAt: nowIso,
-      fileName: params.fileName,
-      sheetName: params.sheetName,
-      recordCount: params.equipments.length,
-      errorCount: params.errorCount,
-      warningCount: params.warningCount,
-      validationResult:
-        params.errorCount > 0
-          ? "invalid"
-          : params.warningCount > 0
-            ? "valid_with_warnings"
-            : "valid",
-      importResult: params.errorCount > 0 ? "rejected" : "applied",
-      isLatestValid: params.errorCount === 0,
-    };
-
-    await indexedDbRepository.appendImportHistory(entry);
-    const updatedHistory = await indexedDbRepository.listImportHistory();
-    setImportHistory(updatedHistory);
-
-    if (params.errorCount > 0) {
-      // Preserva última base válida
-      return false;
+  const updateEquipmentOperationalDetails = async (
+    id: string,
+    operationalStatus: OperationalStatus,
+    workOrder: string,
+    expectedRelease: string,
+    observations: string,
+  ) => {
+    const equipment = equipments.find((item) => item.id === id);
+    if (!equipment) throw new Error("Equipamento não encontrado.");
+    if (!equipment.internalId) {
+      throw new Error("Identificador interno do equipamento não disponível.");
     }
 
-    const normalized = normalizeEquipments(params.equipments);
-    await Promise.all([
-      indexedDbRepository.saveLatestDataset({
-        updatedAt: nowLabel,
-        sourceLabel: `${params.fileName} (${params.sheetName})`,
-        fileName: params.fileName,
-        sheetName: params.sheetName,
-        isDemo: false,
-        equipments: normalized,
-      }),
-      indexedDbRepository.saveColumnMapping(params.columnMapping),
-      indexedDbRepository.saveStatusMapping(params.statusMapping),
-    ]);
+    const operationalStatusId = operationalStatusIds.get(operationalStatus);
+    if (!operationalStatusId) {
+      throw new Error(
+        `Status operacional '${operationalStatus}' não encontrado.`,
+      );
+    }
 
-    setEquipments(normalized);
-    setColumnMapping(params.columnMapping);
-    setStatusMapping(params.statusMapping);
-    setLastUpdatedLabel(nowLabel);
-    setIsDemoDataset(false);
-    setDataSource("indexeddb");
-    setSelectedEquipmentId(null);
-    return true;
+    try {
+      await fleetService.updateOperationalInformation({
+        equipmentId: equipment.internalId,
+        operationalStatusId,
+        statusEffectiveAt: new Date().toISOString(),
+        observations: observations || null,
+      });
+
+      if (workOrder.trim()) {
+        await fleetService.upsertWorkOrder({
+          id: equipment.internalWorkOrderId ?? null,
+          equipmentId: equipment.internalId,
+          code: workOrder.trim(),
+          status: "open",
+          openedAt: new Date().toISOString(),
+          expectedReleaseAt: null,
+          expectedReleaseNote: expectedRelease.trim() || null,
+          observations: observations || null,
+        });
+      } else if (equipment.internalWorkOrderId) {
+        await fleetService.clearWorkOrder(equipment.internalWorkOrderId);
+      }
+    } catch (cause) {
+      await refresh();
+      throw cause;
+    }
+
+    await refresh();
+  };
+
+  const refresh = async () => {
+    setReloadNonce((current) => current + 1);
   };
 
   return {
@@ -256,13 +227,11 @@ export function useFleetData() {
     selectedEquipmentId,
     setSelectedEquipmentId,
     updateEquipmentStatus,
+    updateEquipmentOperationalDetails,
     lastUpdatedLabel,
-    isDemoDataset,
-    dataSource,
     dataError,
-    columnMapping,
-    statusMapping,
-    importHistory,
-    commitImportedDataset,
+    customFields,
+    customFieldValues,
+    refresh,
   };
 }

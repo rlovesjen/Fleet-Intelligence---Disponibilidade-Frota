@@ -14,8 +14,7 @@ O objetivo futuro é usar o Supabase como fonte oficial de dados, mantendo a int
 - Vite como servidor e empacotador.
 - Tailwind CSS 4.
 - Estado da frota centralizado em `useFleetData`.
-- Dados demonstrativos em memória.
-- Persistência local em IndexedDB.
+- Consulta exclusiva de dados operacionais ao Supabase.
 - Importação antiga mantida para compatibilidade.
 - Indicadores calculados no frontend.
 
@@ -37,11 +36,9 @@ O objetivo futuro é usar o Supabase como fonte oficial de dados, mantendo a int
 - Histórico operacional é append-only.
 - Escrita direta nas tabelas é bloqueada.
 - Operações são protegidas por RPCs e claims `fleet_role`.
-- Modo operacional é compartilhado.
 - Modo administrativo é protegido por senha validada no backend.
-- Sessão operacional não expira por inatividade.
-- Sessão administrativa expira após uma hora de inatividade.
-- Dados demonstrativos não devem ser misturados com dados reais.
+- Sessão administrativa permanece válida enquanto a sessão Supabase Auth estiver válida.
+- Falhas de conexão não são tratadas como banco vazio.
 
 ## Estrutura atual
 
@@ -54,11 +51,9 @@ src/
   services/
     analytics/
     excel/
-    storage/
     reports/
     supabase/
   types/
-  data/
 supabase/
   migrations/
   seeds/
@@ -83,17 +78,12 @@ Implementado no backend:
 
 Pendente no frontend:
 
-- uso de `fleetService` pelo `useFleetData`;
-- substituição controlada dos dados demonstrativos;
-- remoção gradual do IndexedDB;
 - integração visual do painel administrativo;
 - integração da exportação Excel;
 - integração da programação e avaliações na interface.
 
 ## Pendências confirmadas
 
-- `FLEET_OPERATIONAL_PASSWORD` ainda não está configurado.
 - Não foi testada uma sessão administrativa real com a senha correta.
 - Não foi realizado teste em dois navegadores.
-- A verificação global TypeScript possui erros preexistentes fora da integração Supabase.
-- O frontend atual ainda depende do IndexedDB e dos dados demonstrativos.
+- O frontend utiliza o Supabase como única fonte operacional.

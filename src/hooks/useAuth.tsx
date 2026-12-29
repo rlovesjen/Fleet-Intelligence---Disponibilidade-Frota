@@ -8,35 +8,34 @@ import {
 } from "react";
 import {
   authSessionService,
-  type FleetAccessMode,
 } from "../services/supabase/authSessionService";
 
 interface AuthContextValue {
-  mode: FleetAccessMode | null;
+  isAdmin: boolean;
   loading: boolean;
   error: string | null;
-  startSession: (mode: FleetAccessMode, password: string) => Promise<void>;
-  endSession: () => Promise<void>;
+  startAdminSession: (password: string) => Promise<void>;
+  endAdminSession: () => Promise<void>;
   clearError: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<FleetAccessMode | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const unsubscribe = authSessionService.subscribe((restoredMode) => {
-      if (active) setMode(restoredMode);
+      if (active) setIsAdmin(restoredMode === "admin");
     });
 
     void authSessionService
       .restoreSession()
       .then((restoredMode) => {
-        if (active) setMode(restoredMode);
+        if (active) setIsAdmin(restoredMode === "admin");
       })
       .catch((cause) => {
         if (active) {
@@ -59,16 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      mode,
+      isAdmin,
       loading,
       error,
       clearError: () => setError(null),
-      startSession: async (nextMode, password) => {
+      startAdminSession: async (password) => {
         setLoading(true);
         setError(null);
         try {
-          await authSessionService.startSession(nextMode, password);
-          setMode(nextMode);
+          await authSessionService.startAdminSession(password);
+          setIsAdmin(true);
         } catch (cause) {
           setError(
             cause instanceof Error
@@ -80,12 +79,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setLoading(false);
         }
       },
-      endSession: async () => {
+      endAdminSession: async () => {
         setLoading(true);
         setError(null);
         try {
           await authSessionService.endSession();
-          setMode(null);
+          setIsAdmin(false);
         } catch (cause) {
           setError(
             cause instanceof Error
@@ -98,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [mode, loading, error],
+    [isAdmin, loading, error],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

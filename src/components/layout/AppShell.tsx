@@ -11,6 +11,9 @@ interface AppShellProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   sourceLabel: string;
+  isAdmin: boolean;
+  onRequestAdminAccess: () => void;
+  onExitAdmin: () => void;
   children: ReactNode;
 }
 
@@ -21,6 +24,9 @@ export function AppShell({
   theme,
   onToggleTheme,
   sourceLabel,
+  isAdmin,
+  onRequestAdminAccess,
+  onExitAdmin,
   children,
 }: AppShellProps) {
   const currentNav = NAVIGATION_ITEMS.find((n) => n.id === activePage);
@@ -39,6 +45,9 @@ export function AppShell({
           theme={theme}
           onToggleTheme={onToggleTheme}
           sourceLabel={sourceLabel}
+          isAdmin={isAdmin}
+          onRequestAdminAccess={onRequestAdminAccess}
+          onExitAdmin={onExitAdmin}
         />
         <main className="flex-1 p-6 max-w-[1600px] w-full mx-auto">{children}</main>
       </div>

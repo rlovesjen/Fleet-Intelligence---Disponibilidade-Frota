@@ -117,6 +117,7 @@ export function suggestColumnMapping(
   const result: ExcelColumnMappingConfig["columnMap"] = {
     id: null,
     manufacturer: null,
+    equipmentType: null,
     model: null,
     type: null,
     operationalStatus: null,

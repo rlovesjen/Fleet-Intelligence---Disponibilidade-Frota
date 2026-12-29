@@ -4,6 +4,7 @@ import type { PageId } from "../../types/navigation";
 import {
   ActivityIcon,
   BarChart3Icon,
+  ClockIcon,
   FileSpreadsheetIcon,
   LayoutDashboardIcon,
   SettingsIcon,
@@ -22,6 +23,7 @@ const ICONS: Record<
 > = {
   overview: LayoutDashboardIcon,
   fleet: TruckIcon,
+  schedule: ClockIcon,
   analytics: BarChart3Icon,
   "updates-reports": FileSpreadsheetIcon,
   settings: SettingsIcon,
@@ -32,12 +34,7 @@ export function Sidebar({
   onSelectPage,
   sourceLabel,
 }: SidebarProps) {
-  const sourceDescription =
-    sourceLabel === "Supabase"
-      ? "Dados centralizados no Supabase."
-      : sourceLabel === "IndexedDB"
-        ? "Dados carregados da persistência local."
-        : "Dados fictícios/de referência carregados.";
+  const sourceDescription = "Dados centralizados no Supabase.";
 
   return (
     <aside className="w-64 shrink-0 bg-[var(--surface-sidebar)] text-[#F5F4F2] border-r border-white/10 flex flex-col justify-between">
