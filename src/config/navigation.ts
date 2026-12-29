@@ -14,13 +14,12 @@ export const NAVIGATION_ITEMS: NavItemConfig[] = [
   {
     id: "analytics",
     label: "Análises",
-    description: "Comparativos por fabricante e tendências",
+    description: "Indicadores, comparativos e relatórios gerenciais em PDF e Excel",
   },
   {
     id: "updates-reports",
     label: "Atualizações e relatórios",
-    description: "Histórico de cargas e exportações futuras",
-    badge: "Em breve",
+    description: "Histórico de alterações de status dos equipamentos",
   },
   {
     id: "settings",

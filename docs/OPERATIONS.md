@@ -2,119 +2,44 @@
 
 ## Equipamentos
 
-- Cada equipamento possui UUID interno.
-- O código original é preservado em `original_code`.
-- O código original é único.
-- Fabricante e tipo são opcionais no banco.
+- Cada equipamento possui UUID interno e `original_code` único.
+- Fabricante, modelo e tipo são opcionais no banco.
 - Status operacional é obrigatório.
-- Equipamentos são desativados logicamente.
-- Equipamentos inativos mantêm histórico.
+- Equipamentos são desativados logicamente (`is_active = false`).
+- Indicadores, gráficos, Fleet Map, lista de frota e relatórios gerenciais consideram apenas equipamentos **ativos**.
+- Equipamentos inativos continuam preservados no banco e têm o código exibido normalmente quando referenciados no histórico de status.
 
 ## Status e disponibilidade
 
-Status iniciais:
-
-- Liberado;
-- Em preventiva;
-- Em corretiva;
-- No lavador;
-- Aguardando peça;
-- Sem status.
-
-Disponibilidade:
-
-- Liberado: `available`.
-- Status de manutenção ou lavador: `unavailable`.
-- Sem status: `no_status`.
-
-Disponibilidade é calculada pela configuração do status e não pode ser editada diretamente.
+- Os status e suas classificações (`available`, `unavailable`, `no_status`) são lidos diretamente de `operational_statuses`.
+- Status iniciais: `Liberado` (Disponível); `Em preventiva`, `Em corretiva`, `No lavador`, `Aguardando peça` (Indisponível); `Sem status` (Sem status).
+- Critério de disponibilidade: `disponíveis ÷ frota total ativa`.
+- Equipamentos sem status não são classificados como disponíveis nem como indisponíveis confirmados.
 
 ## Ordens de serviço
 
-- Uma empilhadeira pode possuir várias OS abertas.
-- Cada OS possui código, descrição, situação, abertura, previsão, encerramento e observações.
+- Uma empilhadeira pode possuir várias OS abertas no banco.
+- Cada OS armazena código, descrição, status (`open`, `closed`, `cancelled`), abertura, previsão, encerramento e observações.
 - Encerrar uma OS não altera automaticamente o status do equipamento.
-- OS encerradas não são apagadas.
-- Histórico registra criação e alterações.
 
-## Histórico
+## Histórico de alterações de status (Etapa 4)
 
-O banco separa:
+- Registra **exclusivamente alterações efetivas de status** (quando `status anterior` ≠ `status atual`).
+- Cadastro inicial, salvamento do mesmo status e alterações exclusivamente cadastrais ou de OS/previsão/observações não são exibidos como alterações de status.
+- Exibição restrita ao modo administrador, contendo somente: **Equipamento**, **Data** (`dd/MM/yyyy`), **Horário** (`HH:mm`, `America/Sao_Paulo`), **Status anterior** e **Status atual**.
+- Exportação Excel fiel aos registros exibidos e ao período selecionado.
 
-- histórico de status;
-- histórico operacional;
-- histórico de OS;
-- avaliações.
+## Relatórios gerenciais e operacionais (Etapa 5)
 
-Os registros preservam origem e papel:
+- **Relatório gerencial (PDF):** sempre reflete a frota ativa completa no momento da geração (Página 1: dashboard gerencial; Página 2+: relação completa da frota com paginação automática e espaço reservado para logotipo).
+- **Relatório analítico (PDF):** reflete o recorte de filtros aplicado na página de Análises, detalhando indisponibilidade por modelo, comparativo por fabricante, distribuição por status e equipamentos indisponíveis.
+- **Exportar frota (Excel):** fotografia atual dos equipamentos (distinta do histórico de alterações).
 
-- `operational`;
-- `admin`;
-- `migration`;
-- `system`.
+## Modos de acesso
 
-## Programação das atualizações
-
-- Intervalo inicial: 30 minutos.
-- Horários de 00:00 até 23:30.
-- Timezone: `America/Sao_Paulo`.
-- A programação é geral da operação.
-- Horários são calculados a partir da versão vigente.
-- Ocorrências futuras não são materializadas.
-- Uma avaliação efetiva após 10 minutos do horário previsto é atrasada.
-- Alterações da programação criam nova versão.
-- Avaliações permanecem associadas à versão vigente no momento.
-
-## Avaliações
-
-Uma avaliação registra:
-
-- versão da programação;
-- horário previsto;
-- horário efetivo;
-- total considerado;
-- quantidade indisponível;
-- responsável;
-- observações.
-
-Somente equipamentos indisponíveis são armazenados individualmente.
-
-O snapshot histórico preserva:
-
-- código original;
-- fabricante;
-- status;
-- disponibilidade.
-
-Alterações posteriores no equipamento não alteram a avaliação antiga.
-
-## Modos
-
-### Visualização
-
-- Consulta equipamentos ativos sem autenticação.
-- Não executa alterações nos dados.
-- Não utiliza credenciais administrativas no frontend.
-
-### Administrativo
-
-- Consulta registros ativos e inativos.
-- Cadastra e administra equipamentos.
-- Administra fabricantes, tipos e status.
-- Administra OS, configurações e versões da programação.
-- Consulta históricos.
-- Sessão permanece ativa enquanto permanecer válida no Supabase Auth.
-- Pode ser encerrada manualmente.
+- **Público (sem login):** consulta apenas equipamentos ativos, indicadores e relatórios gerenciais; não realiza alterações nem acessa o histórico de status.
+- **Administrativo:** autenticado via Edge Function `fleet-session`, gerencia equipamentos, status, OS, campos personalizados e acessa/exporta o histórico de alterações de status.
 
 ## Dados demonstrativos
 
-O fluxo normal não utiliza dados demonstrativos.
-
-Falhas de conexão não são interpretadas como banco vazio.
-
-O Supabase possui uma carga inicial de desenvolvimento com 78 códigos fictícios:
-
-- 26 YALE;
-- 52 TOYOTA.
-
-Essa carga não representa dados reais da empresa.
+O fluxo normal não utiliza dados demonstrativos ou simulados. O seed `supabase/seeds/20261228_initial_fleet.sql` contém dados fictícios apenas para desenvolvimento e não deve ser executado em produção.

@@ -17,7 +17,7 @@ const OPERATIONAL_STATUS_NAMES: OperationalStatus[] = [
   "Sem status",
 ];
 
-function mapAvailability(
+export function mapAvailabilityClass(
   availability: AvailabilityClass,
 ): AvailabilityStatus {
   if (availability === "available") return "Disponível";
@@ -44,7 +44,8 @@ export function mapFleetEquipmentRow(row: FleetEquipmentRow): Equipment {
     equipmentType: row.equipment_type_name ?? undefined,
     model: row.model ?? undefined,
     operationalStatus: mapOperationalStatus(row.operational_status_name),
-    availability: mapAvailability(row.availability),
+    availability: mapAvailabilityClass(row.availability),
+    isActive: row.is_active,
     statusDate: row.status_effective_at ?? undefined,
     observations: row.observations ?? undefined,
     isDemoData: false,

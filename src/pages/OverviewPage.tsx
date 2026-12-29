@@ -3,6 +3,7 @@ import { OperationalAlertsCard } from "../components/dashboard/OperationalAlerts
 import { StatusDistributionCard } from "../components/dashboard/StatusDistributionCard";
 import { UnavailableListCard } from "../components/dashboard/UnavailableListCard";
 import { FleetMap } from "../components/fleet-map/FleetMap";
+import { AvailabilityGaugeCard } from "../components/indicators/AvailabilityGaugeCard";
 import { KpiStrip } from "../components/indicators/KpiStrip";
 import type { Equipment, FleetSummary, OperationalStatus } from "../types/fleet";
 
@@ -32,7 +33,7 @@ export function OverviewPage({
   onSaveOperationalDetails,
 }: OverviewPageProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <KpiStrip summary={summary} />
 
       <FleetMap
@@ -44,25 +45,37 @@ export function OverviewPage({
         onSaveOperationalDetails={onSaveOperationalDetails}
       />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <div className="xl:col-span-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-4">
+          <AvailabilityGaugeCard summary={summary} />
+        </div>
+        <div className="lg:col-span-4">
           <StatusDistributionCard items={summary.statusDistribution} />
         </div>
-        <div className="xl:col-span-4">
+        <div className="lg:col-span-4">
+          <OperationalAlertsCard alerts={summary.alerts} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7">
           <UnavailableListCard
             equipments={summary.unavailableEquipments}
             onSelectEquipment={onSelectEquipment}
           />
         </div>
-        <div className="xl:col-span-3 space-y-5">
+        <div className="lg:col-span-5">
           <ManufacturerAvailabilityCard items={summary.byManufacturer} />
-          <OperationalAlertsCard alerts={summary.alerts} />
         </div>
       </div>
 
-      <p className="text-xs text-[var(--text-muted)]">
-        Critério de cálculo: liberadas ÷ frota total. Equipamentos sem status não são classificados como disponíveis nem indisponíveis confirmados.
+      <p className="text-[11px] text-[var(--text-muted)] px-1">
+        Critério de cálculo: disponíveis ÷ frota ativa total. Equipamentos sem
+        status não são classificados como disponíveis nem indisponíveis
+        confirmados.
       </p>
     </div>
   );
 }
+
+export default OverviewPage;

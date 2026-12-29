@@ -2,84 +2,53 @@
 
 ## Requisitos
 
-- Node.js 22.
-- npm.
-- Projeto Supabase ativo.
-- URL e chave publicável do projeto.
-- Secrets da Edge Function.
-- Hospedagem de arquivos estáticos para o build Vite.
+- Node.js 22 e npm.
+- Projeto Supabase ativo com migrations aplicadas e RLS validado.
+- Hospedagem estática para o build Vite (planejada: Vercel).
 
-## Variáveis do frontend
+## Variáveis de ambiente do frontend
 
 ```env
 VITE_SUPABASE_URL=<URL_DO_PROJETO>
 VITE_SUPABASE_PUBLISHABLE_KEY=<CHAVE_PUBLICAVEL>
 ```
 
-Não usar:
-
-- `service_role`;
-- `sb_secret`;
-- senhas;
-- secrets de Edge Function.
+Nunca expor `service_role`, `sb_secret`, senhas administrativas ou secrets de Edge Function no frontend.
 
 ## Build
 
 ```bash
 npm.cmd install
+npx.cmd tsc --noEmit
 npm.cmd run build
 ```
 
-O resultado fica em `dist`.
+A saída estática é gerada em `dist/`.
 
 ## Supabase
 
-Antes da publicação:
+Antes de publicar:
 
-1. confirmar o projeto de desenvolvimento;
-2. revisar migrations;
-3. aplicar migrations em staging;
-4. validar RLS e RPCs;
-5. configurar secrets;
-6. testar autenticação;
-7. executar seed somente quando aprovado;
-8. aplicar migrations em produção;
-9. não executar o seed de desenvolvimento em produção.
+1. Revisar e alinhar o histórico de migrations (incluindo as 6 migrations presentes no remoto sem arquivo local).
+2. Aplicar `20261229202000_fleet_history_admin_only_lockdown.sql` no SQL Editor / pipeline do ambiente alvo.
+3. Confirmar via consulta somente leitura que `anon` e `PUBLIC` não têm privilégios nem policies em `fleet_update_batches`, `fleet_update_batch_items` e `equipment_status_history`.
+4. Confirmar que `authenticated` possui apenas `SELECT` nas tabelas de histórico com policy exigindo `public.fleet_role() = 'admin'`.
+5. Implantar a Edge Function `fleet-session` com `verify_jwt=false` e secret `FLEET_ADMIN_PASSWORD` configurado.
+6. Não executar o seed de desenvolvimento em produção.
 
-## Edge Function
+## Hospedagem (Vercel)
 
-`fleet-session` deve estar implantada com `verify_jwt=false`, pois ela valida a senha compartilhada antes de emitir uma sessão Supabase Auth.
+- Framework preset: Vite.
+- Build command: `npm run build`.
+- Output directory: `dist`.
+- Configurar SPA fallback para `index.html`.
+- Configurar `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` no ambiente de build.
+- Utilizar HTTPS.
 
-Secrets necessários:
+## Checklist pós-publicação
 
-- `FLEET_ADMIN_PASSWORD`;
-- `FLEET_OPERATIONAL_PASSWORD`.
-
-Os secrets padrão do Supabase são fornecidos pela plataforma.
-
-## Hospedagem
-
-O projeto gera arquivos estáticos.
-
-A hospedagem deve:
-
-- servir `index.html`;
-- entregar os assets do `dist`;
-- configurar SPA fallback para `index.html`;
-- usar HTTPS;
-- configurar as variáveis Vite no ambiente de build.
-
-Não há confirmação de uma plataforma específica de hospedagem no repositório.
-
-## Verificações pós-publicação
-
-- build concluído;
-- login operacional;
-- restauração da sessão;
-- refresh automático;
-- consulta de equipamentos;
-- bloqueio sem sessão;
-- operação administrativa protegida;
-- persistência após recarregar;
-- teste em navegador adicional;
-- ausência de secrets no bundle.
+- Acesso público carrega apenas frota ativa e não acessa o histórico.
+- Login administrativo via `fleet-session`, restauração e refresh de sessão.
+- Alteração individual, em massa e pelo modal registrando somente mudanças efetivas de status.
+- Exportações no navegador: Histórico (`.xlsx`), Frota atual (`.xlsx`), Relatório Gerencial (`.pdf`) e Relatório Analítico (`.pdf`).
+- Ausência de secrets no bundle.

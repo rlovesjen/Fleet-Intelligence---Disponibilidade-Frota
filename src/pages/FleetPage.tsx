@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { STATUS_VISUAL_CONFIG } from "../config/theme";
+import { getStatusVisualConfig } from "../config/theme";
+import { exportFleetSnapshotExcel } from "../services/reports/fleetReportExportService";
 import {
   fleetService,
   type CustomField,
 } from "../services/supabase/fleetService";
-import type { Equipment, OperationalStatus } from "../types/fleet";
+import type { Equipment } from "../types/fleet";
+import {
+  DownloadIcon,
+  PlusIcon,
+  SearchIcon,
+  XIcon,
+} from "../components/ui/Icons";
 
 interface FleetPageProps {
   equipments: Equipment[];
@@ -67,12 +74,14 @@ export function FleetPage({
 
   useEffect(() => {
     if (!isAdmin) return;
-    void Promise.all([
-      fleetService.listOperationalStatuses(),
-    ]).then(([statusRows]) => {
-      setStatuses(statusRows);
-      setBulkStatusId(statusRows.find((status) => status.is_active)?.id ?? "");
-    });
+    void Promise.all([fleetService.listOperationalStatuses()]).then(
+      ([statusRows]) => {
+        setStatuses(statusRows);
+        setBulkStatusId(
+          statusRows.find((status) => status.is_active)?.id ?? "",
+        );
+      },
+    );
   }, [isAdmin]);
 
   const filtered = useMemo(() => {
@@ -82,6 +91,7 @@ export function FleetPage({
       (equipment) =>
         equipment.id.toLowerCase().includes(normalizedQuery) ||
         equipment.manufacturer.toLowerCase().includes(normalizedQuery) ||
+        (equipment.model ?? "").toLowerCase().includes(normalizedQuery) ||
         equipment.operationalStatus.toLowerCase().includes(normalizedQuery),
     );
   }, [equipments, query]);
@@ -156,11 +166,14 @@ export function FleetPage({
     setForm({
       originalCode: equipment.id,
       manufacturerText:
-        equipment.manufacturer === "Não informado" ? "" : equipment.manufacturer,
+        equipment.manufacturer === "Não informado"
+          ? ""
+          : equipment.manufacturer,
       model: equipment.model ?? "",
       equipmentTypeText: equipment.equipmentType ?? "",
       operationalStatusId:
-        statuses.find((item) => item.name === equipment.operationalStatus)?.id ?? "",
+        statuses.find((item) => item.name === equipment.operationalStatus)
+          ?.id ?? "",
       observations: equipment.observations ?? "",
       workOrder: equipment.workOrder ?? "",
       expectedRelease: equipment.expectedRelease ?? "",
@@ -197,9 +210,7 @@ export function FleetPage({
           equipmentId: String(equipmentId),
           code: form.workOrder,
           status: "open",
-          openedAt: editing?.internalWorkOrderId
-            ? new Date().toISOString()
-            : new Date().toISOString(),
+          openedAt: new Date().toISOString(),
           expectedReleaseAt: null,
           expectedReleaseNote: form.expectedRelease || null,
           observations: form.observations || null,
@@ -292,282 +303,426 @@ export function FleetPage({
       });
       await onRefresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível renomear.");
+      setError(
+        cause instanceof Error ? cause.message : "Não foi possível renomear.",
+      );
     }
   };
 
   const removeCustomField = async (field: CustomField) => {
-    if (!window.confirm(`Remover o campo "${field.name}" e seus valores?`)) return;
+    if (!window.confirm(`Remover o campo "${field.name}" e seus valores?`)) {
+      return;
+    }
     try {
       await fleetService.deleteCustomField(field.id);
       await onRefresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível remover.");
+      setError(
+        cause instanceof Error ? cause.message : "Não foi possível remover.",
+      );
     }
   };
 
   return (
-    <div className="glass-panel rounded-2xl p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-bold">Cadastro e consulta da frota</h3>
-          <p className="text-xs text-[var(--text-muted)]">
-            {equipments.length} equipamentos carregados do Supabase.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {isAdmin && (
+    <div className="space-y-5">
+      <div className="glass-panel rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold">
+              Cadastro e consulta da frota
+            </h3>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 tabular-nums">
+              Exibindo {filtered.length} de {equipments.length} equipamentos
+              ativos no Supabase.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:flex-none">
+              <SearchIcon className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Buscar código, fabricante, modelo ou status..."
+                className="fi-input pl-9 w-full sm:w-72"
+              />
+            </div>
             <button
               type="button"
-              onClick={openCreate}
-              className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-[#D92735] text-white"
+              disabled={filtered.length === 0}
+              onClick={() => exportFleetSnapshotExcel(filtered, customFields)}
+              className="fi-btn-secondary"
+              title="Exporta a fotografia atual dos equipamentos exibidos na tabela"
             >
-              Cadastrar equipamento
+              <DownloadIcon className="w-3.5 h-3.5" />
+              Exportar frota
             </button>
-          )}
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar por código, fabricante ou status..."
-            className="px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-sm w-full sm:w-72"
-          />
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="fi-btn-primary"
+              >
+                <PlusIcon className="w-3.5 h-3.5" />
+                Cadastrar equipamento
+              </button>
+            )}
+          </div>
         </div>
-      </div>
 
-      {isAdmin && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] p-3">
-          <span className="text-sm font-semibold">
-            {selectedIds.size} selecionado(s)
-          </span>
-          <select
-            value={bulkStatusId}
-            onChange={(event) => setBulkStatusId(event.target.value)}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2 text-sm"
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--surface-card)] border border-[var(--border-subtle)] tabular-nums">
+              {selectedIds.size} selecionado(s)
+            </span>
+            <select
+              value={bulkStatusId}
+              onChange={(event) => setBulkStatusId(event.target.value)}
+              className="fi-input bg-[var(--surface-card)] py-1.5 text-xs"
+            >
+              {statuses.map((status) => (
+                <option key={status.id} value={status.id}>
+                  {status.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={selectedIds.size === 0 || saving}
+              onClick={() => void applyBulkStatus()}
+              className="fi-btn-primary py-1.5 text-xs"
+            >
+              Alterar disponibilidade
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <p
+            role="alert"
+            className="text-xs font-medium rounded-xl border border-[#D92735]/30 bg-[#D92735]/8 text-[#B51D2A] dark:text-[#F26B76] px-3.5 py-2.5"
           >
-            {statuses.map((status) => (
-              <option key={status.id} value={status.id}>
-                {status.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={selectedIds.size === 0 || saving}
-            onClick={() => void applyBulkStatus()}
-            className="px-3 py-2 rounded-xl text-sm font-semibold bg-[#D92735] text-white disabled:opacity-40"
-          >
-            Alterar disponibilidade
-          </button>
-        </div>
-      )}
+            {error}
+          </p>
+        )}
 
-      {error && (
-        <p role="alert" className="text-sm text-[#D92735]">
-          {error}
-        </p>
-      )}
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead>
-            <tr className="border-b border-[var(--border-subtle)] text-xs uppercase text-[var(--text-muted)]">
-              {isAdmin && (
-                <th className="py-2.5 px-3">
-                  <input
-                    type="checkbox"
-                    checked={filtered.length > 0 && selectedIds.size === filtered.length}
-                    onChange={toggleAll}
-                    aria-label="Selecionar todos"
-                  />
-                </th>
-              )}
-              <th className="py-2.5 px-3">Código</th>
-              <th className="py-2.5 px-3">Fabricante</th>
-              <th className="py-2.5 px-3">Status</th>
-              <th className="py-2.5 px-3">Disponibilidade</th>
-              <th className="py-2.5 px-3">Nº OS</th>
-              <th className="py-2.5 px-3">Previsão</th>
-              {isAdmin && <th className="py-2.5 px-3">Ações</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y border-[var(--border-subtle)]">
-            {filtered.map((equipment) => {
-              const config = STATUS_VISUAL_CONFIG[equipment.operationalStatus];
-              return (
-                <tr
-                  key={equipment.id}
-                  onClick={() => onSelectEquipment(equipment.id)}
-                  className="hover:bg-black/[0.03] dark:hover:bg-white/[0.04] cursor-pointer"
-                >
-                  {isAdmin && (
-                    <td className="py-2.5 px-3" onClick={(event) => event.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(equipment.id)}
-                        onChange={() => toggleSelected(equipment.id)}
-                        aria-label={`Selecionar ${equipment.id}`}
-                      />
-                    </td>
-                  )}
-                  <td className="py-2.5 px-3 font-bold">{equipment.id}</td>
-                  <td className="py-2.5 px-3">{equipment.manufacturer}</td>
-                  <td className="py-2.5 px-3">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${config.textClass}`}>
-                      <span className={`w-2 h-2 rounded-full ${config.dotClass}`} />
-                      {equipment.operationalStatus}
-                    </span>
+        <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)]">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[var(--surface-muted)]">
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
+                {isAdmin && (
+                  <th className="py-3 px-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filtered.length > 0 &&
+                        selectedIds.size === filtered.length
+                      }
+                      onChange={toggleAll}
+                      aria-label="Selecionar todos"
+                      className="rounded"
+                    />
+                  </th>
+                )}
+                <th className="py-3 px-3">Código</th>
+                <th className="py-3 px-3">Fabricante</th>
+                <th className="py-3 px-3">Modelo</th>
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3">Disponibilidade</th>
+                <th className="py-3 px-3">Nº OS</th>
+                <th className="py-3 px-3">Previsão</th>
+                {isAdmin && <th className="py-3 px-3 text-right">Ações</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--surface-card)]">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={isAdmin ? 9 : 7}
+                    className="py-8 px-4 text-center text-sm text-[var(--text-muted)]"
+                  >
+                    Nenhum equipamento encontrado para a busca informada.
                   </td>
-                  <td className="py-2.5 px-3">{equipment.availability}</td>
-                  <td className="py-2.5 px-3">{equipment.workOrder || "—"}</td>
-                  <td className="py-2.5 px-3">{equipment.expectedRelease || "—"}</td>
-                  {isAdmin && (
-                    <td className="py-2.5 px-3" onClick={(event) => event.stopPropagation()}>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(equipment)}
-                          className="text-sm font-semibold text-[#D92735]"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void inactivateEquipment(equipment)}
-                          className="text-sm text-[var(--text-muted)]"
-                        >
-                          Inativar
-                        </button>
-                      </div>
-                    </td>
-                  )}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              ) : (
+                filtered.map((equipment) => {
+                  const config = getStatusVisualConfig(
+                    equipment.operationalStatus,
+                    equipment.availability,
+                  );
+                  return (
+                    <tr
+                      key={equipment.id}
+                      onClick={() => onSelectEquipment(equipment.id)}
+                      className="hover:bg-[var(--surface-muted)]/75 cursor-pointer transition"
+                    >
+                      {isAdmin && (
+                        <td
+                          className="py-3 px-3"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(equipment.id)}
+                            onChange={() => toggleSelected(equipment.id)}
+                            aria-label={`Selecionar ${equipment.id}`}
+                            className="rounded"
+                          />
+                        </td>
+                      )}
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap">
+                        {equipment.id}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {equipment.manufacturer}
+                      </td>
+                      <td className="py-3 px-3 text-[var(--text-muted)] whitespace-nowrap">
+                        {equipment.model || "—"}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${config.bgClass} ${config.textClass}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${config.dotClass}`}
+                          />
+                          {equipment.operationalStatus}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-xs font-medium whitespace-nowrap">
+                        {equipment.availability}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {equipment.workOrder || "—"}
+                      </td>
+                      <td className="py-3 px-3 text-xs text-[var(--text-muted)] whitespace-nowrap">
+                        {equipment.expectedRelease || "—"}
+                      </td>
+                      {isAdmin && (
+                        <td
+                          className="py-3 px-3 whitespace-nowrap text-right"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(equipment)}
+                              className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#D92735]/10 text-[#B51D2A] dark:text-[#F26B76] hover:bg-[#D92735]/18 transition"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void inactivateEquipment(equipment)}
+                              className="text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] transition"
+                            >
+                              Inativar
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {isAdmin && (
-        <div className="border-t border-[var(--border-subtle)] pt-4 space-y-3">
-          <h4 className="text-sm font-bold">Campos personalizados</h4>
-          <form onSubmit={createCustomField} className="flex gap-2">
+        <div className="glass-panel rounded-2xl p-5 space-y-3">
+          <div>
+            <h4 className="text-sm font-bold">Campos personalizados</h4>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Adicione atributos extras exibidos no cadastro de equipamentos e
+              nas exportações Excel.
+            </p>
+          </div>
+          <form onSubmit={createCustomField} className="flex flex-wrap gap-2">
             <input
               value={customFieldName}
               onChange={(event) => setCustomFieldName(event.target.value)}
-              placeholder="Nome do campo"
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2 text-sm"
+              placeholder="Nome do novo campo"
+              className="fi-input flex-1 min-w-52 max-w-sm"
             />
             <button
               type="submit"
-              disabled={saving}
-              className="px-3 py-2 rounded-xl text-sm font-semibold border border-[var(--border-subtle)]"
+              disabled={saving || !customFieldName.trim()}
+              className="fi-btn-secondary"
             >
+              <PlusIcon className="w-3.5 h-3.5" />
               Criar campo
             </button>
           </form>
-          <div className="flex flex-wrap gap-2">
-            {customFields.map((field) => (
-              <span
-                key={field.id}
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-sm"
-              >
-                {field.name}
-                <button type="button" onClick={() => void renameCustomField(field)}>Renomear</button>
-                <button type="button" onClick={() => void removeCustomField(field)}>Remover</button>
-              </span>
-            ))}
-          </div>
+          {customFields.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {customFields.map((field) => (
+                <span
+                  key={field.id}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs"
+                >
+                  <strong className="font-semibold">{field.name}</strong>
+                  <button
+                    type="button"
+                    onClick={() => void renameCustomField(field)}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] underline-offset-2 hover:underline"
+                  >
+                    Renomear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void removeCustomField(field)}
+                    className="text-[#D92735] hover:underline underline-offset-2"
+                  >
+                    Remover
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {(isCreating || editing) && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm grid place-items-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setEditing(null);
+              setIsCreating(false);
+              setError(null);
+            }
+          }}
+        >
           <form
             onSubmit={saveEquipment}
-            className="glass-panel rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4"
+            className="glass-panel rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl"
           >
-            <h3 className="text-lg font-bold">
-              {isCreating ? "Cadastrar equipamento" : `Editar ${editing?.id}`}
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="text-sm">
-                Código original
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider font-bold text-[#F07824]">
+                  Gestão da frota
+                </p>
+                <h3 className="text-lg font-extrabold mt-0.5">
+                  {isCreating
+                    ? "Cadastrar equipamento"
+                    : `Editar equipamento ${editing?.id}`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar"
+                onClick={() => {
+                  setEditing(null);
+                  setIsCreating(false);
+                  setError(null);
+                }}
+                className="p-1.5 rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] transition"
+              >
+                <XIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label className="space-y-1">
+                <span className="fi-label">Código original</span>
                 <input
                   value={form.originalCode}
-                  onChange={(event) => setForm({ ...form, originalCode: event.target.value })}
+                  onChange={(event) =>
+                    setForm({ ...form, originalCode: event.target.value })
+                  }
                   required
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  className="fi-input w-full"
                 />
               </label>
-              <label className="text-sm">
-                Fabricante
+              <label className="space-y-1">
+                <span className="fi-label">Fabricante</span>
                 <input
                   value={form.manufacturerText}
-                  onChange={(event) => setForm({ ...form, manufacturerText: event.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  onChange={(event) =>
+                    setForm({ ...form, manufacturerText: event.target.value })
+                  }
+                  className="fi-input w-full"
                   placeholder="Digite o fabricante"
                 />
               </label>
-              <label className="text-sm">
-                Modelo
+              <label className="space-y-1">
+                <span className="fi-label">Modelo</span>
                 <input
                   value={form.model}
-                  onChange={(event) => setForm({ ...form, model: event.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  onChange={(event) =>
+                    setForm({ ...form, model: event.target.value })
+                  }
+                  className="fi-input w-full"
                 />
               </label>
-              <label className="text-sm">
-                Tipo
+              <label className="space-y-1">
+                <span className="fi-label">Tipo</span>
                 <input
                   value={form.equipmentTypeText}
-                  onChange={(event) => setForm({ ...form, equipmentTypeText: event.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  onChange={(event) =>
+                    setForm({ ...form, equipmentTypeText: event.target.value })
+                  }
+                  className="fi-input w-full"
                   placeholder="Digite o tipo"
                 />
               </label>
-              <label className="text-sm">
-                Status operacional
+              <label className="space-y-1">
+                <span className="fi-label">Status operacional</span>
                 <select
                   value={form.operationalStatusId}
-                  onChange={(event) => setForm({ ...form, operationalStatusId: event.target.value })}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      operationalStatusId: event.target.value,
+                    })
+                  }
                   required
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  className="fi-input w-full"
                 >
                   {statuses.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
                   ))}
                 </select>
               </label>
-              <label className="text-sm">
-                Nº da OS
+              <label className="space-y-1">
+                <span className="fi-label">Nº da OS</span>
                 <input
                   value={form.workOrder}
-                  onChange={(event) => setForm({ ...form, workOrder: event.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  onChange={(event) =>
+                    setForm({ ...form, workOrder: event.target.value })
+                  }
+                  className="fi-input w-full"
                 />
               </label>
-              <label className="text-sm">
-                Previsão de liberação
+              <label className="space-y-1 sm:col-span-2">
+                <span className="fi-label">Previsão de liberação</span>
                 <input
                   value={form.expectedRelease}
-                  onChange={(event) => setForm({ ...form, expectedRelease: event.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  onChange={(event) =>
+                    setForm({ ...form, expectedRelease: event.target.value })
+                  }
+                  className="fi-input w-full"
                   placeholder="Texto ou data"
                 />
               </label>
-              <label className="text-sm sm:col-span-2">
-                Observações
+              <label className="space-y-1 sm:col-span-2">
+                <span className="fi-label">Observações</span>
                 <textarea
                   value={form.observations}
-                  onChange={(event) => setForm({ ...form, observations: event.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                  onChange={(event) =>
+                    setForm({ ...form, observations: event.target.value })
+                  }
+                  className="fi-input w-full resize-none"
                   rows={3}
                 />
               </label>
               {customFields.map((field) => (
-                <label key={field.id} className="text-sm sm:col-span-2">
-                  {field.name}
+                <label key={field.id} className="space-y-1 sm:col-span-2">
+                  <span className="fi-label">{field.name}</span>
                   <input
                     value={form.customValues[field.id] ?? ""}
                     onChange={(event) =>
@@ -579,13 +734,22 @@ export function FleetPage({
                         },
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+                    className="fi-input w-full"
                   />
                 </label>
               ))}
             </div>
-            {error && <p role="alert" className="text-sm text-[#D92735]">{error}</p>}
-            <div className="flex justify-end gap-2">
+
+            {error && (
+              <p
+                role="alert"
+                className="text-xs font-medium rounded-xl border border-[#D92735]/30 bg-[#D92735]/8 text-[#B51D2A] dark:text-[#F26B76] px-3 py-2"
+              >
+                {error}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
               <button
                 type="button"
                 onClick={() => {
@@ -593,16 +757,12 @@ export function FleetPage({
                   setIsCreating(false);
                   setError(null);
                 }}
-                className="px-4 py-2 rounded-xl border border-[var(--border-subtle)]"
+                className="fi-btn-secondary"
               >
                 Cancelar
               </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-xl bg-[#D92735] text-white font-semibold disabled:opacity-40"
-              >
-                Salvar
+              <button type="submit" disabled={saving} className="fi-btn-primary">
+                {saving ? "Salvando..." : "Salvar"}
               </button>
             </div>
           </form>
@@ -611,3 +771,5 @@ export function FleetPage({
     </div>
   );
 }
+
+export default FleetPage;

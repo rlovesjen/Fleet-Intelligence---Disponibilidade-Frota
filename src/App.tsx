@@ -9,6 +9,7 @@ import { FleetPage } from "./pages/FleetPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { UpdatesReportsPage } from "./pages/UpdatesReportsPage";
+import { ShieldAlertIcon } from "./components/ui/Icons";
 import type { PageId } from "./types/navigation";
 
 export function App() {
@@ -20,6 +21,8 @@ export function App() {
   const {
     equipments,
     summary,
+    statusCatalog,
+    loading,
     selectedEquipmentId,
     setSelectedEquipmentId,
     updateEquipmentStatus,
@@ -50,9 +53,10 @@ export function App() {
         {dataError && (
           <div
             role="alert"
-            className="mb-5 rounded-xl border border-[#D92735]/35 bg-[#D92735]/10 px-4 py-3 text-sm text-[#B51D2A]"
+            className="mb-5 rounded-2xl border border-[#D92735]/30 bg-[#D92735]/8 px-4 py-3 text-sm text-[#B51D2A] dark:text-[#F26B76] flex items-start gap-2.5"
           >
-            Falha ao acessar o Supabase: {dataError}
+            <ShieldAlertIcon className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>Falha ao acessar o Supabase: {dataError}</span>
           </div>
         )}
 
@@ -79,8 +83,17 @@ export function App() {
             }}
           />
         )}
-        {activePage === "analytics" && <AnalyticsPage summary={summary} />}
-        {activePage === "updates-reports" && <UpdatesReportsPage />}
+        {activePage === "analytics" && (
+          <AnalyticsPage
+            equipments={equipments}
+            statusCatalog={statusCatalog}
+            customFields={customFields}
+            loading={loading}
+          />
+        )}
+        {activePage === "updates-reports" && (
+          <UpdatesReportsPage isAdmin={isAdmin} />
+        )}
         {activePage === "settings" && <SettingsPage />}
       </AppShell>
 

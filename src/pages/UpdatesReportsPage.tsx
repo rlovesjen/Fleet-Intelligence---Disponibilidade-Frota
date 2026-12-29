@@ -1,290 +1,342 @@
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
+import { getStatusVisualConfig } from "../config/theme";
 import {
-  fleetService,
-  type FleetUpdateBatch,
-  type FleetUpdateBatchItem,
-} from "../services/supabase/fleetService";
+  formatBrazilDate,
+  formatBrazilTime,
+  getBrazilDateKey,
+} from "../services/reports/dateFormat";
+import { fleetService } from "../services/supabase/fleetService";
+import { DownloadIcon, LockIcon } from "../components/ui/Icons";
 
-interface HistoryRow extends FleetUpdateBatchItem {
-  updated_at: string;
-  actor_email: string | null;
+interface UpdatesReportsPageProps {
+  isAdmin: boolean;
 }
 
-const BRAZIL_TIME_ZONE = "America/Sao_Paulo";
-
-function formatBrazilDateTime(value: string): string {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: BRAZIL_TIME_ZONE,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+interface StatusHistoryEntry {
+  id: string;
+  equipmentCode: string;
+  changedAt: string;
+  dateKey: string;
+  dateLabel: string;
+  timeLabel: string;
+  previousStatus: string;
+  newStatus: string;
 }
 
-function getBrazilDateKey(value: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: BRAZIL_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(value));
-  const part = (type: string) =>
-    parts.find((entry) => entry.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+interface ParsedDateFilter {
+  key: string | null;
+  invalid: boolean;
 }
 
-export function UpdatesReportsPage() {
-  const [batches, setBatches] = useState<FleetUpdateBatch[]>([]);
-  const [items, setItems] = useState<FleetUpdateBatchItem[]>([]);
+function maskBrazilianDate(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function parseBrazilianDateToKey(value: string): ParsedDateFilter {
+  const trimmed = value.trim();
+  if (!trimmed) return { key: null, invalid: false };
+
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (!match) return { key: null, invalid: true };
+
+  const [, dayText, monthText, yearText] = match;
+  const day = Number(dayText);
+  const month = Number(monthText);
+  const year = Number(yearText);
+  const check = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return { key: null, invalid: true };
+  }
+
+  return { key: `${yearText}-${monthText}-${dayText}`, invalid: false };
+}
+
+export function UpdatesReportsPage({ isAdmin }: UpdatesReportsPageProps) {
+  const [entries, setEntries] = useState<StatusHistoryEntry[]>([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [selectedBatchId, setSelectedBatchId] = useState("");
-  const [onlyUnavailable, setOnlyUnavailable] = useState(true);
-  const [expandedBatchIds, setExpandedBatchIds] = useState<Set<string>>(
-    new Set(),
-  );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async () => {
+  useEffect(() => {
+    if (!isAdmin) {
+      setEntries([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
     setLoading(true);
     setError(null);
-    try {
-      const [batchRows, itemRows] = await Promise.all([
-        fleetService.listUpdateBatches(),
-        fleetService.listUpdateBatchItems(),
-      ]);
-      setBatches(batchRows);
-      setItems(itemRows);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível carregar o histórico.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  useEffect(() => {
-    void load();
-  }, []);
+    void Promise.all([
+      fleetService.listEquipmentStatusHistory(),
+      fleetService.listEquipment(),
+      fleetService.listOperationalStatuses(),
+    ])
+      .then(([historyRows, equipmentRows, statusRows]) => {
+        if (!active) return;
 
-  const rows = useMemo<HistoryRow[]>(() => {
-    const batchMap = new Map(batches.map((batch) => [batch.id, batch]));
-    return items
-      .map((item) => {
-        const batch = batchMap.get(item.batch_id);
-        if (!batch) return null;
-        return {
-          ...item,
-          updated_at: batch.updated_at,
-          actor_email: batch.actor_email,
-        };
+        const equipmentCodeById = new Map(
+          equipmentRows.map((item) => [item.id, item.original_code]),
+        );
+        const statusNameById = new Map(
+          statusRows.map((item) => [item.id, item.name]),
+        );
+
+        const mapped = historyRows
+          .filter(
+            (item) =>
+              item.previous_status_id !== null &&
+              item.previous_status_id !== item.new_status_id,
+          )
+          .map<StatusHistoryEntry>((item) => ({
+            id: item.id,
+            equipmentCode:
+              equipmentCodeById.get(item.equipment_id) ??
+              "Equipamento não identificado",
+            changedAt: item.changed_at,
+            dateKey: getBrazilDateKey(item.changed_at),
+            dateLabel: formatBrazilDate(item.changed_at),
+            timeLabel: formatBrazilTime(item.changed_at),
+            previousStatus:
+              (item.previous_status_id
+                ? statusNameById.get(item.previous_status_id)
+                : undefined) ?? "—",
+            newStatus: statusNameById.get(item.new_status_id) ?? "—",
+          }))
+          .sort(
+            (left, right) =>
+              new Date(right.changedAt).getTime() -
+              new Date(left.changedAt).getTime(),
+          );
+
+        setEntries(mapped);
       })
-      .filter((item): item is HistoryRow => item !== null)
-      .filter((item) => {
-        const date = getBrazilDateKey(item.updated_at);
-        if (startDate && date < startDate) return false;
-        if (endDate && date > endDate) return false;
-        if (selectedBatchId && item.batch_id !== selectedBatchId) return false;
-        if (onlyUnavailable && item.new_status_name === "Liberado") return false;
-        return true;
+      .catch((cause) => {
+        if (!active) return;
+        setEntries([]);
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível carregar o histórico.",
+        );
       })
-      .sort(
-        (left, right) =>
-          new Date(right.updated_at).getTime() -
-          new Date(left.updated_at).getTime(),
-      );
-  }, [batches, items, startDate, endDate, selectedBatchId, onlyUnavailable]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-  const groupedBatches = useMemo(
-    () =>
-      batches
-        .filter((batch) => rows.some((item) => item.batch_id === batch.id))
-        .filter((batch) => {
-          const date = getBrazilDateKey(batch.updated_at);
-          if (startDate && date < startDate) return false;
-          if (endDate && date > endDate) return false;
-          if (selectedBatchId && batch.id !== selectedBatchId) return false;
-          return true;
-        })
-        .sort(
-          (left, right) =>
-            new Date(right.updated_at).getTime() -
-            new Date(left.updated_at).getTime(),
-        ),
-    [batches, rows, startDate, endDate, selectedBatchId],
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
+
+  const startFilter = useMemo(
+    () => parseBrazilianDateToKey(startDate),
+    [startDate],
   );
+  const endFilter = useMemo(() => parseBrazilianDateToKey(endDate), [endDate]);
 
-  const toggleBatch = (batchId: string) => {
-    setExpandedBatchIds((current) => {
-      const next = new Set(current);
-      if (next.has(batchId)) next.delete(batchId);
-      else next.add(batchId);
-      return next;
+  const filterError = useMemo(() => {
+    if (startFilter.invalid || endFilter.invalid) {
+      return "Informe datas válidas no formato dd/MM/aaaa.";
+    }
+    if (startFilter.key && endFilter.key && startFilter.key > endFilter.key) {
+      return "A data inicial não pode ser maior que a data final.";
+    }
+    return null;
+  }, [startFilter, endFilter]);
+
+  const rows = useMemo(() => {
+    if (filterError) return [];
+    return entries.filter((entry) => {
+      if (startFilter.key && entry.dateKey < startFilter.key) return false;
+      if (endFilter.key && entry.dateKey > endFilter.key) return false;
+      return true;
     });
-  };
+  }, [entries, startFilter.key, endFilter.key, filterError]);
 
   const exportHistory = () => {
+    if (rows.length === 0) return;
     const worksheet = XLSX.utils.json_to_sheet(
-      rows.map((item) => ({
-        "Data/hora": formatBrazilDateTime(item.updated_at),
-        Atualização: item.batch_id,
-        Equipamento: item.original_code,
-        "Status anterior": item.previous_status_name ?? "—",
-        "Novo status": item.new_status_name,
-        "Nº OS": item.work_order_code ?? "",
-        "Previsão de liberação": item.expected_release ?? "",
-        Observações: item.observations ?? "",
-        Responsável: item.actor_email ?? "",
+      rows.map((entry) => ({
+        Equipamento: entry.equipmentCode,
+        Data: entry.dateLabel,
+        Horário: entry.timeLabel,
+        "Status anterior": entry.previousStatus,
+        "Status atual": entry.newStatus,
       })),
     );
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Histórico");
-    XLSX.writeFile(workbook, "historico-operacional.xlsx");
+    XLSX.writeFile(workbook, "historico-alteracoes-status.xlsx");
   };
+
+  if (!isAdmin) {
+    return (
+      <div className="glass-panel rounded-2xl p-8 flex flex-col items-center text-center gap-3 max-w-lg mx-auto my-8">
+        <div className="h-12 w-12 rounded-2xl bg-[#D92735]/10 text-[#D92735] flex items-center justify-center">
+          <LockIcon className="w-5 h-5" />
+        </div>
+        <h3 className="text-base font-bold">
+          Histórico de alterações de status
+        </h3>
+        <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+          Este histórico é restrito ao modo administrador. Faça login como
+          administrador para consultar e exportar os registros.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="glass-panel rounded-2xl p-5 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-bold">Histórico e relatórios operacionais</h3>
-          <p className="text-xs text-[var(--text-muted)]">
-            Atualizações persistidas no Supabase.
+          <h3 className="text-base font-bold">
+            Histórico de alterações de status
+          </h3>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            Registro de mudanças efetivas de status dos equipamentos.
           </p>
         </div>
         <button
           type="button"
           onClick={exportHistory}
-          disabled={rows.length === 0}
-          className="px-4 py-2 rounded-xl bg-[#D92735] text-white text-sm font-semibold disabled:opacity-40"
+          disabled={
+            loading || Boolean(error) || Boolean(filterError) || rows.length === 0
+          }
+          className="fi-btn-primary"
         >
-          EXPORTAR HISTÓRICO
+          <DownloadIcon className="w-3.5 h-3.5" />
+          Exportar histórico
         </button>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">
-          Data inicial
+      <div className="flex flex-wrap items-end gap-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] p-3.5">
+        <label className="space-y-1">
+          <span className="fi-label">Data inicial</span>
           <input
-            type="date"
+            type="text"
+            inputMode="numeric"
+            placeholder="dd/MM/aaaa"
+            maxLength={10}
             value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
-            className="mt-1 block rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+            onChange={(event) =>
+              setStartDate(maskBrazilianDate(event.target.value))
+            }
+            className="fi-input bg-[var(--surface-card)] block w-40 tabular-nums"
           />
         </label>
-        <label className="text-sm">
-          Data final
+        <label className="space-y-1">
+          <span className="fi-label">Data final</span>
           <input
-            type="date"
+            type="text"
+            inputMode="numeric"
+            placeholder="dd/MM/aaaa"
+            maxLength={10}
             value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
-            className="mt-1 block rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
+            onChange={(event) =>
+              setEndDate(maskBrazilianDate(event.target.value))
+            }
+            className="fi-input bg-[var(--surface-card)] block w-40 tabular-nums"
           />
-        </label>
-        <label className="text-sm">
-          Atualização
-          <select
-            value={selectedBatchId}
-            onChange={(event) => setSelectedBatchId(event.target.value)}
-            className="mt-1 block min-w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2"
-          >
-            <option value="">Todas as atualizações</option>
-            {batches.map((batch) => (
-              <option key={batch.id} value={batch.id}>
-                {formatBrazilDateTime(batch.updated_at)} · {batch.equipment_count} equipamento(s)
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline-flex items-center gap-2 text-sm py-2">
-          <input
-            type="checkbox"
-            checked={onlyUnavailable}
-            onChange={(event) => setOnlyUnavailable(event.target.checked)}
-          />
-          Apenas equipamentos não liberados
         </label>
       </div>
 
+      {filterError && (
+        <p
+          role="alert"
+          className="text-xs font-medium rounded-xl border border-[#D92735]/30 bg-[#D92735]/8 text-[#B51D2A] dark:text-[#F26B76] px-3.5 py-2.5"
+        >
+          {filterError}
+        </p>
+      )}
+
       {loading ? (
-        <p className="text-sm text-[var(--text-muted)]">Carregando histórico...</p>
+        <p className="text-sm text-[var(--text-muted)] py-4">
+          Carregando histórico...
+        </p>
       ) : error ? (
-        <p role="alert" className="text-sm text-[#D92735]">
+        <p
+          role="alert"
+          className="text-xs font-medium rounded-xl border border-[#D92735]/30 bg-[#D92735]/8 text-[#B51D2A] dark:text-[#F26B76] px-3.5 py-2.5"
+        >
           Não foi possível consultar o histórico: {error}
         </p>
-      ) : groupedBatches.length === 0 ? (
-        <p className="text-sm text-[var(--text-muted)]">
-          Nenhuma atualização encontrada para os filtros selecionados.
-        </p>
+      ) : filterError ? null : rows.length === 0 ? (
+        <div className="rounded-xl bg-[var(--surface-muted)] p-6 text-center text-sm text-[var(--text-muted)]">
+          Nenhuma alteração de status encontrada para o período selecionado.
+        </div>
       ) : (
-        <div className="space-y-3">
-          {groupedBatches.map((batch) => {
-            const batchRows = rows.filter((item) => item.batch_id === batch.id);
-            const expanded = expandedBatchIds.has(batch.id);
-            return (
-              <section
-                key={batch.id}
-                className="rounded-xl border border-[var(--border-subtle)] overflow-hidden"
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleBatch(batch.id)}
-                  className="w-full flex flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
-                  aria-expanded={expanded}
-                >
-                  <div>
-                    <p className="font-semibold">
-                      Atualização {batch.id.slice(0, 8)}
-                    </p>
-                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                      {formatBrazilDateTime(batch.updated_at)}
-                      {batch.actor_email ? ` · ${batch.actor_email}` : ""}
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold text-[var(--text-muted)]">
-                    {batchRows.length} equipamento(s) · {expanded ? "Recolher" : "Detalhes"}
-                  </span>
-                </button>
-
-                {expanded && (
-                  <div className="border-t border-[var(--border-subtle)] overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead>
-                        <tr className="border-b border-[var(--border-subtle)] text-xs uppercase text-[var(--text-muted)]">
-                          <th className="py-2.5 px-3">Equipamento</th>
-                          <th className="py-2.5 px-3">Status anterior</th>
-                          <th className="py-2.5 px-3">Novo status</th>
-                          <th className="py-2.5 px-3">OS</th>
-                          <th className="py-2.5 px-3">Previsão</th>
-                          <th className="py-2.5 px-3">Observações</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--border-subtle)]">
-                        {batchRows.map((item) => (
-                          <tr key={item.id}>
-                            <td className="py-2.5 px-3 font-semibold">{item.original_code}</td>
-                            <td className="py-2.5 px-3">{item.previous_status_name ?? "—"}</td>
-                            <td className="py-2.5 px-3">{item.new_status_name}</td>
-                            <td className="py-2.5 px-3">{item.work_order_code || "—"}</td>
-                            <td className="py-2.5 px-3">{item.expected_release || "—"}</td>
-                            <td className="py-2.5 px-3">{item.observations || "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            );
-          })}
+        <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)]">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[var(--surface-muted)]">
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
+                <th className="py-3 px-4">Equipamento</th>
+                <th className="py-3 px-4">Data</th>
+                <th className="py-3 px-4">Horário</th>
+                <th className="py-3 px-4">Status anterior</th>
+                <th className="py-3 px-4">Status atual</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--surface-card)]">
+              {rows.map((entry) => {
+                const prevCfg = getStatusVisualConfig(entry.previousStatus);
+                const nextCfg = getStatusVisualConfig(entry.newStatus);
+                return (
+                  <tr
+                    key={entry.id}
+                    className="hover:bg-[var(--surface-muted)]/60 transition"
+                  >
+                    <td className="py-3 px-4 font-extrabold whitespace-nowrap">
+                      {entry.equipmentCode}
+                    </td>
+                    <td className="py-3 px-4 tabular-nums whitespace-nowrap">
+                      {entry.dateLabel}
+                    </td>
+                    <td className="py-3 px-4 tabular-nums text-[var(--text-muted)] whitespace-nowrap">
+                      {entry.timeLabel}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${prevCfg.bgClass} ${prevCfg.textClass}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${prevCfg.dotClass}`}
+                        />
+                        {entry.previousStatus}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${nextCfg.bgClass} ${nextCfg.textClass}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${nextCfg.dotClass}`}
+                        />
+                        {entry.newStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
   );
 }
+
+export default UpdatesReportsPage;

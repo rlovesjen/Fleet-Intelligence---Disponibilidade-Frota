@@ -1,1 +1,8 @@
-{}
+{
+  "title": "Fleet Intelligence — Disponibilidade de Frota",
+  "description": "Sistema web de gestão e acompanhamento operacional da disponibilidade de frota de empilhadeiras.",
+  "language": "pt-BR",
+  "icons": {
+    "icon": "/favicon.png"
+  }
+}

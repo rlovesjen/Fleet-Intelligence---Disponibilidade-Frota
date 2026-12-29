@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { buildFleetSummary, normalizeEquipments } from "../services/analytics/fleetAnalytics";
-import { mapFleetEquipmentRow } from "../services/supabase/fleetDataMapper";
+import {
+  buildFleetSummary,
+  normalizeEquipments,
+} from "../services/analytics/fleetAnalytics";
+import { formatBrazilDateTime } from "../services/reports/dateFormat";
+import {
+  mapAvailabilityClass,
+  mapFleetEquipmentRow,
+} from "../services/supabase/fleetDataMapper";
 import {
   fleetService,
   type CustomField,
   type CustomFieldValue,
 } from "../services/supabase/fleetService";
-import type { Equipment, OperationalStatus } from "../types/fleet";
+import type {
+  Equipment,
+  OperationalStatus,
+  OperationalStatusCatalogItem,
+} from "../types/fleet";
 
 function getErrorMessage(cause: unknown): string {
   return cause instanceof Error
@@ -16,9 +27,15 @@ function getErrorMessage(cause: unknown): string {
 
 export function useFleetData() {
   const [equipments, setEquipments] = useState<Equipment[]>([]);
-  const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
-  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("Carregando...");
+  const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(
+    null,
+  );
+  const [lastUpdatedLabel, setLastUpdatedLabel] =
+    useState<string>("Carregando...");
   const [dataError, setDataError] = useState<string | null>(null);
+  const [statusCatalog, setStatusCatalog] = useState<
+    OperationalStatusCatalogItem[]
+  >([]);
   const [operationalStatusIds, setOperationalStatusIds] = useState<
     Map<OperationalStatus, string>
   >(new Map());
@@ -27,32 +44,50 @@ export function useFleetData() {
   const [customFieldValues, setCustomFieldValues] = useState<
     CustomFieldValue[]
   >([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     let unsubscribeRealtime: (() => void) | undefined;
 
     const refreshSupabaseData = async () => {
-      const [rows, statuses, workOrders, fields, fieldValues] = await Promise.all([
-        fleetService.listEquipment(),
-        fleetService.listOperationalStatuses(),
-        fleetService.listWorkOrders(),
-        fleetService.listCustomFields(),
-        fleetService.listCustomFieldValues(),
-      ]);
+      const [rows, statuses, workOrders, fields, fieldValues] =
+        await Promise.all([
+          fleetService.listEquipment(),
+          fleetService.listOperationalStatuses(),
+          fleetService.listWorkOrders(),
+          fleetService.listCustomFields(),
+          fleetService.listCustomFieldValues(),
+        ]);
 
       if (!active) return;
 
-      const latestUpdatedAt = rows.reduce<string | null>((latest, row) => {
-        if (!latest || row.updated_at > latest) return row.updated_at;
-        return latest;
-      }, null);
+      const mappedCatalog: OperationalStatusCatalogItem[] = statuses.map(
+        (status) => ({
+          id: status.id,
+          name: status.name,
+          availability: mapAvailabilityClass(status.availability),
+          isActive: status.is_active,
+          sortOrder: status.sort_order,
+        }),
+      );
 
-      const mapped = rows.map(mapFleetEquipmentRow).map((item) => {
+      // Considera apenas equipamentos ativos na visão operacional e nos indicadores gerenciais,
+      // mantendo consistência entre visualização pública e sessão administrativa.
+      const activeRows = rows.filter((row) => row.is_active);
+
+      const latestUpdatedAt = activeRows.reduce<string | null>(
+        (latest, row) => {
+          if (!latest || row.updated_at > latest) return row.updated_at;
+          return latest;
+        },
+        null,
+      );
+
+      const mapped = activeRows.map(mapFleetEquipmentRow).map((item) => {
         const workOrder = workOrders.find(
           (entry) =>
-            entry.equipment_id === item.internalId &&
-            entry.status === "open",
+            entry.equipment_id === item.internalId && entry.status === "open",
         );
         const values: Record<string, string> = {};
         fieldValues
@@ -64,14 +99,15 @@ export function useFleetData() {
           ...item,
           workOrder: workOrder?.code,
           expectedRelease: workOrder?.expected_release_at
-            ? new Date(workOrder.expected_release_at).toLocaleString("pt-BR")
-            : workOrder?.expected_release_note ?? undefined,
+            ? formatBrazilDateTime(workOrder.expected_release_at)
+            : (workOrder?.expected_release_note ?? undefined),
           internalWorkOrderId: workOrder?.id,
           customFields: values,
         };
       });
 
-      setEquipments(normalizeEquipments(mapped));
+      setStatusCatalog(mappedCatalog);
+      setEquipments(normalizeEquipments(mapped, mappedCatalog));
       setCustomFields(fields);
       setCustomFieldValues(fieldValues);
       setOperationalStatusIds(
@@ -84,10 +120,11 @@ export function useFleetData() {
       );
       setLastUpdatedLabel(
         latestUpdatedAt
-          ? new Date(latestUpdatedAt).toLocaleString("pt-BR")
-          : new Date().toLocaleString("pt-BR"),
+          ? formatBrazilDateTime(latestUpdatedAt)
+          : formatBrazilDateTime(new Date()),
       );
       setDataError(null);
+      setLoading(false);
     };
 
     void refreshSupabaseData()
@@ -111,6 +148,7 @@ export function useFleetData() {
         setEquipments([]);
         setLastUpdatedLabel("Indisponível");
         setDataError(message);
+        setLoading(false);
         console.error("Falha ao carregar dados da frota no Supabase.", cause);
       });
 
@@ -120,7 +158,10 @@ export function useFleetData() {
     };
   }, [reloadNonce]);
 
-  const summary = useMemo(() => buildFleetSummary(equipments), [equipments]);
+  const summary = useMemo(
+    () => buildFleetSummary(equipments, statusCatalog),
+    [equipments, statusCatalog],
+  );
 
   const updateEquipmentStatus = async (
     id: string,
@@ -157,14 +198,16 @@ export function useFleetData() {
       throw cause;
     }
 
-    const statusDate = new Date().toLocaleString("pt-BR");
+    const now = new Date();
+    const statusDate = formatBrazilDateTime(now);
     setEquipments((prev) =>
       normalizeEquipments(
         prev.map((item) =>
           item.id === id
             ? { ...item, operationalStatus, statusDate }
-            : item
+            : item,
         ),
+        statusCatalog,
       ),
     );
     setLastUpdatedLabel(statusDate);
@@ -217,6 +260,8 @@ export function useFleetData() {
   return {
     equipments,
     summary,
+    statusCatalog,
+    loading,
     selectedEquipmentId,
     setSelectedEquipmentId,
     updateEquipmentStatus,

@@ -2,110 +2,40 @@
 
 ## Estado atual
 
-A integração operacional principal está conectada ao `useFleetData`.
-
-O frontend usa o Supabase como única fonte operacional.
-Falhas de conexão exibem erro e não acionam fallback local ou demonstrativo.
+O frontend utiliza o Supabase como fonte única dos dados operacionais. Falhas de conexão exibem erro e não acionam fallback local ou dados demonstrativos.
 
 ## Cliente
 
 `src/services/supabase/client.ts`:
 
-- lê `VITE_SUPABASE_URL`;
-- lê `VITE_SUPABASE_PUBLISHABLE_KEY`;
-- valida a configuração;
-- cria cliente tipado;
-- habilita persistência de sessão;
-- habilita refresh automático.
+- lê `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`;
+- valida a configuração antes de criar o cliente tipado;
+- habilita persistência de sessão e refresh automático.
 
-O cliente não contém credenciais hardcoded.
+## Serviços principais (`fleetService.ts`)
 
-## Serviços disponíveis
+- Leitura de frota (`v_fleet_equipment`), status reais (`operational_statuses`), OS (`maintenance_work_orders`), campos personalizados (`equipment_custom_fields`, `equipment_custom_field_values`) e histórico de status (`equipment_status_history`).
+- Operações administrativas via RPCs: `fleet_admin_apply_operational_updates`, `fleet_admin_upsert_equipment_free_fields`, `fleet_admin_upsert_equipment`, `fleet_admin_upsert_work_order`, `fleet_admin_close_work_order`, `fleet_admin_clear_work_order` e RPCs de campos personalizados.
+- Assinatura Realtime para `equipment`, `operational_statuses`, `maintenance_work_orders`, `equipment_custom_fields` e `equipment_custom_field_values`.
 
-`src/services/supabase/fleetService.ts` oferece contratos para:
+## Mapper (`fleetDataMapper.ts`)
 
-- consultar equipamentos;
-- consultar históricos;
-- consultar fabricantes, tipos e status;
-- consultar configurações;
-- consultar ordens de serviço;
-- consultar programação e avaliações;
-- cadastrar ou editar equipamentos;
-- alterar dados operacionais;
-- desativar e reativar;
-- cadastrar fabricantes e tipos;
-- administrar status;
-- administrar configurações;
-- criar ou encerrar OS;
-- criar versões da programação;
-- registrar avaliações;
-- registrar metadados de exportação.
+Converte linhas de `v_fleet_equipment` para `Equipment`, preservando:
 
-## Mapper
+- `internalId` (UUID do banco) e `id` (`original_code`);
+- `availability` real vinda do banco (`mapAvailabilityClass`);
+- `isActive` (`row.is_active`);
+- `isDemoData: false`.
 
-`fleetDataMapper.ts` converte `v_fleet_equipment` para `Equipment`.
+## Autenticação administrativa
 
-O mapper:
+- `src/services/supabase/authSessionService.ts`: restaura sessão existente, renova quando próxima da expiração, valida `app_metadata.fleet_role === 'admin'`, inicia sessão via Edge Function `fleet-session` e encerra manualmente.
+- `supabase/functions/fleet-session/index.ts`: valida `FLEET_ADMIN_PASSWORD` no backend, mantém a conta administrativa compartilhada com `fleet_role: "admin"` e retorna sessão Supabase Auth.
+- O acesso de leitura operacional pública não exige login nem usa `FLEET_OPERATIONAL_PASSWORD`.
 
-- usa `original_code` como `Equipment.id`;
-- converte disponibilidade do banco para português;
-- converte status;
-- transforma campos nullable em opcionais;
-- marca `isDemoData` como falso.
+## Pendências de validação real
 
-Novos status administrativos não presentes no union atual do frontend serão rejeitados pelo mapper.
-
-## Sessões
-
-`authSessionService.ts`:
-
-- restaura sessão administrativa existente;
-- valida `app_metadata.fleet_role`;
-- atualiza sessão quando necessária;
-- inicia sessão administrativa pela Edge Function;
-- encerra sessão manualmente.
-
-A sessão administrativa permanece ativa enquanto o Supabase Auth manter a sessão válida.
-
-## Edge Function
-
-`supabase/functions/fleet-session/index.ts`:
-
-- valida a senha administrativa no backend;
-- cria ou atualiza a conta administrativa compartilhada;
-- define `fleet_role`;
-- retorna uma sessão Supabase Auth.
-
-Secrets necessários:
-
-- `FLEET_ADMIN_PASSWORD`;
-- secrets padrão do Supabase.
-
-`FLEET_ADMIN_PASSWORD` foi confirmado acessível pela função sem revelar seu valor.
-`FLEET_OPERATIONAL_PASSWORD` ainda não está configurado.
-
-## Funcionalidades já testadas no banco
-
-- cadastro e edição de equipamento;
-- desativação e reativação;
-- alteração operacional;
-- criação de múltiplas OS;
-- encerramento de OS;
-- histórico de status;
-- histórico operacional;
-- histórico de OS;
-- geração de horários;
-- registro de avaliação;
-- preservação de snapshot histórico;
-- versionamento da programação;
-- acesso sem sessão bloqueado;
-- permissões administrativas bloqueadas para operacional;
-- escrita direta bloqueada;
-- views analíticas.
-
-## Funcionalidades pendentes
-
-- painel administrativo;
-- integração de programação e avaliações;
-- integração de exportação;
-- teste em dois navegadores.
+- Aplicar `20261229202000_fleet_history_admin_only_lockdown.sql` no Supabase remoto.
+- Confirmar bloqueio de leitura para `anon` nas tabelas de histórico (`fleet_update_batches`, `fleet_update_batch_items`, `equipment_status_history`).
+- Validar ponta a ponta no navegador com sessão administrativa real: cadastro, edição pelo modal, atualização individual, atualização em massa, registro apenas de mudanças efetivas de status, filtros e exportações Excel/PDF.
+- Revisar CORS e rate limiting da Edge Function `fleet-session` antes de produção.

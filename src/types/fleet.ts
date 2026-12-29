@@ -20,6 +20,7 @@ export interface Equipment {
   type?: EquipmentType;
   operationalStatus: OperationalStatus;
   availability: AvailabilityStatus;
+  isActive?: boolean;
   statusDate?: string;
   workOrder?: string;
   expectedRelease?: string;
@@ -28,14 +29,32 @@ export interface Equipment {
   customFields?: Record<string, string>;
 }
 
+export interface OperationalStatusCatalogItem {
+  id: string;
+  name: string;
+  availability: AvailabilityStatus;
+  isActive: boolean;
+  sortOrder: number;
+}
+
 export interface StatusDistributionItem {
-  status: OperationalStatus;
+  status: string;
+  availability: AvailabilityStatus;
   count: number;
   percentage: number;
 }
 
 export interface ManufacturerAvailabilityItem {
   manufacturer: string;
+  total: number;
+  available: number;
+  unavailable: number;
+  noStatus: number;
+  availabilityRate: number;
+}
+
+export interface ModelAvailabilityItem {
+  model: string;
   total: number;
   available: number;
   unavailable: number;
@@ -59,6 +78,7 @@ export interface FleetSummary {
   availabilityRate: number;
   statusDistribution: StatusDistributionItem[];
   byManufacturer: ManufacturerAvailabilityItem[];
+  byModel: ModelAvailabilityItem[];
   unavailableEquipments: Equipment[];
   alerts: OperationalAlert[];
 }

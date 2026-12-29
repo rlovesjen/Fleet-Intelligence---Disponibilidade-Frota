@@ -1,8 +1,17 @@
 import type { ThemeMode } from "../../types/navigation";
-import { CalendarIcon, ClockIcon, MoonIcon, SunIcon } from "../ui/Icons";
+import {
+  CalendarIcon,
+  ClockIcon,
+  LockIcon,
+  LogOutIcon,
+  MenuIcon,
+  MoonIcon,
+  SunIcon,
+} from "../ui/Icons";
 
 interface TopHeaderProps {
   pageTitle: string;
+  pageDescription?: string;
   lastUpdatedLabel: string;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -10,10 +19,12 @@ interface TopHeaderProps {
   isAdmin: boolean;
   onRequestAdminAccess: () => void;
   onExitAdmin: () => void;
+  onOpenMobileMenu?: () => void;
 }
 
 export function TopHeader({
   pageTitle,
+  pageDescription,
   lastUpdatedLabel,
   theme,
   onToggleTheme,
@@ -21,8 +32,10 @@ export function TopHeader({
   isAdmin,
   onRequestAdminAccess,
   onExitAdmin,
+  onOpenMobileMenu,
 }: TopHeaderProps) {
   const todayFormatted = new Date().toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     weekday: "short",
     day: "2-digit",
     month: "short",
@@ -30,54 +43,93 @@ export function TopHeader({
   });
 
   return (
-    <header className="sticky top-0 z-20 glass-panel px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-xl font-bold tracking-tight">{pageTitle}</h2>
-          <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#F07824]/15 text-[#C85A10] dark:text-[#F59A58] border border-[#F07824]/30">
-            {sourceLabel}
-          </span>
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarIcon className="w-3.5 h-3.5" />
-            {todayFormatted}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <ClockIcon className="w-3.5 h-3.5" />
-            Última atualização: {lastUpdatedLabel}
-          </span>
-        </div>
-      </div>
+    <header className="sticky top-0 z-20 bg-[var(--surface-canvas)]/88 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 sm:px-6 py-3.5">
+      <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Abrir menu"
+            className="lg:hidden mt-0.5 sm:mt-0 p-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] hover:bg-[var(--surface-muted)] transition shrink-0"
+          >
+            <MenuIcon className="w-4 h-4" />
+          </button>
 
-      <div className="flex items-center gap-2.5">
-        {isAdmin ? (
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--text-primary)] truncate">
+                {pageTitle}
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                {sourceLabel}
+              </span>
+              {isAdmin && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#D92735]/12 text-[#B51D2A] dark:text-[#F26B76] border border-[#D92735]/25">
+                  Admin
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
+              {pageDescription && (
+                <span className="hidden md:inline truncate max-w-md">
+                  {pageDescription}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <CalendarIcon className="w-3 h-3" />
+                {todayFormatted}
+              </span>
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <ClockIcon className="w-3 h-3" />
+                Atualizado: {lastUpdatedLabel}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={onExitAdmin}
+              className="fi-btn-secondary border-[#D92735]/35 text-[#B51D2A] dark:text-[#F26B76] hover:bg-[#D92735]/8"
+            >
+              <LogOutIcon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sair do modo admin</span>
+              <span className="sm:hidden">Sair</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequestAdminAccess}
+              className="fi-btn-primary"
+            >
+              <LockIcon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Acesso administrador</span>
+              <span className="sm:hidden">Admin</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={onExitAdmin}
-            className="px-3.5 py-2 rounded-xl text-sm font-semibold border border-[#D92735]/40 text-[#D92735]"
+            onClick={onToggleTheme}
+            aria-label="Alternar tema claro e escuro"
+            title={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"}
+            className="fi-btn-secondary px-2.5"
           >
-            Sair do modo administrador
+            {theme === "dark" ? (
+              <SunIcon className="w-4 h-4 text-[#F07824]" />
+            ) : (
+              <MoonIcon className="w-4 h-4" />
+            )}
+            <span className="hidden md:inline">
+              {theme === "dark" ? "Claro" : "Escuro"}
+            </span>
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onRequestAdminAccess}
-            className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-[#D92735] text-white"
-          >
-            Acesso administrador
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label="Alternar tema claro e escuro"
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium border border-[var(--border-subtle)] hover:bg-black/5 dark:hover:bg-white/5 transition"
-        >
-          {theme === "dark" ? <SunIcon className="w-4 h-4 text-[#F07824]" /> : <MoonIcon className="w-4 h-4" />}
-          {theme === "dark" ? "Claro" : "Escuro"}
-        </button>
+        </div>
       </div>
     </header>
   );
 }
+
+export default TopHeader;

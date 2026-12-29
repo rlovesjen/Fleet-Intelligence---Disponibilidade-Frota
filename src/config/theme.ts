@@ -1,5 +1,8 @@
 import type { ThemeMode } from "../types/navigation";
-import type { OperationalStatus as FleetStatus } from "../types/fleet";
+import type {
+  AvailabilityStatus,
+  OperationalStatus as FleetStatus,
+} from "../types/fleet";
 
 export const THEME_STORAGE_KEY = "fleet_intel_theme_mode";
 
@@ -68,5 +71,39 @@ export const STATUS_VISUAL_CONFIG: Record<
     dotClass: "bg-[#77777F]",
   },
 };
+
+export function getStatusVisualConfig(
+  status: string,
+  availability?: AvailabilityStatus,
+) {
+  const known = STATUS_VISUAL_CONFIG[status as FleetStatus];
+  if (known) return known;
+
+  if (availability === "Disponível") {
+    return {
+      label: status as FleetStatus,
+      color: "#16A34A",
+      bgClass: "bg-emerald-500/15 border-emerald-500/30",
+      textClass: "text-emerald-700 dark:text-emerald-300",
+      dotClass: "bg-emerald-500",
+    };
+  }
+  if (availability === "Indisponível") {
+    return {
+      label: status as FleetStatus,
+      color: "#F07824",
+      bgClass: "bg-[#F07824]/15 border-[#F07824]/35",
+      textClass: "text-[#C85A10] dark:text-[#F59A58]",
+      dotClass: "bg-[#F07824]",
+    };
+  }
+  return {
+    label: status as FleetStatus,
+    color: "#77777F",
+    bgClass: "bg-[#77777F]/15 border-[#77777F]/30",
+    textClass: "text-[#5C5C63] dark:text-zinc-300",
+    dotClass: "bg-[#77777F]",
+  };
+}
 
 export const DEFAULT_THEME: ThemeMode = "light";
